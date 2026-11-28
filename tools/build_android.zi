@@ -182,9 +182,9 @@ main :: (argc: s32, argv: **u8) -> s32 {
     // The game ships only libmain.so. Without a target list Gradle builds
     // every executable the codec sources define, such as libaom's aomenc,
     // which 32-bit Android below API 24 cannot compile.
-    edition_argument := "'-DAPP_EDITION=' + appEdition\n            }"
+    edition_argument := "'-DAPP_MODULE_PATH_ARGS_JSON=' + appModulePathArgsJson\n            }"
     if TextFind(gradle, edition_argument) < 0 { return Fail("Kryon's Gradle template has no CMake arguments to extend") }
-    gradle = TextReplace(gradle, edition_argument, "'-DAPP_EDITION=' + appEdition\n                targets 'main'\n            }")
+    gradle = TextReplace(gradle, edition_argument, "'-DAPP_MODULE_PATH_ARGS_JSON=' + appModulePathArgsJson\n                targets 'main'\n            }")
     if !WriteEntireFile(gradle_path, gradle) { return Fail("cannot write build.gradle") }
     manifest_path := "droid/app/src/main/AndroidManifest.xml"
     manifest, has_manifest := ReadEntireFile(manifest_path)
@@ -221,6 +221,14 @@ main :: (argc: s32, argv: **u8) -> s32 {
     cmake, has_cmake := ReadEntireFile(JoinPath(kryon, "templates/droid/droid/app/src/main/cpp/CMakeLists.txt"))
     if !has_cmake { return Fail("Kryon has no Android CMake template") }
     cmake = TextReplace(cmake, "__CMAKE_NAME__", "Apfelwurm")
+    // The scaffold's default host owns its own frame loop. Wurm's main
+    // brackets the audio device, so select the NativeActivity runtime host.
+    generator_argument := "--manifest \"${APP_ZIRAN_MANIFEST}\""
+    host_text: Vec(u8)
+    BuilderPrint(*host_text, "--host \"${KRYON_DIR}/src/backend/android_runtime.zi\"\n    %", generator_argument)
+    host_argument := BuilderFinish(host_text)
+    if TextFind(cmake, generator_argument) < 0 { return Fail("Kryon's Android CMakeLists.txt no longer generates the native sources") }
+    if TextFind(cmake, host_argument) < 0 { cmake = TextReplace(cmake, generator_argument, host_argument) }
     defines := TextFind(cmake, "set(APP_ZIRAN_DEFINES --define ANDROID_BUILD")
     if defines >= 0 {
         close := TextFind(cmake, ")", defines)
@@ -274,8 +282,9 @@ main :: (argc: s32, argv: **u8) -> s32 {
     if edition == "gplay" { VecPush(pairs, "-Pandroid.useAndroidX=true") }
     VecPush(pairs, Pair("-Papp.installId", ifx verification then "xyz.waozi.wurm.verification" else "xyz.waozi.wurm"))
     for i: 0..pairs.count - 1 { VecPush(command, pairs[i]) }
-    // Source generation binds Frame using the resolved Kryon package identity.
-    sdk_settings: [3]string = .[Pair("ANDROID_SDK_ROOT", sdk), Pair("ANDROID_HOME", sdk), Pair("ZIRAN_PACKAGE_ID", PathName(kryon))]
+    // The generator selects src/main.zi, whose main the NativeActivity
+    // runtime host calls after its lifecycle setup.
+    sdk_settings: [4]string = .[Pair("ANDROID_SDK_ROOT", sdk), Pair("ANDROID_HOME", sdk), Pair("ZIRAN_PACKAGE_ID", PathName(kryon)), Pair("KRYON_PROJECT_ENTRY", "src/main.zi")]
     out2, built := Step(VecSlice(command, 0, command.count), false, sdk_settings[:])
     if !built { return Fail("Gradle failed") }
     unused CreateDirectories("build/android")
