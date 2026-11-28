@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Raise the game and editor catalogs to the current host contract: host API 50 with oldest 50, matching the ZX29 bundles the current toolchain exports.
+
+- Lock the dependency graph to the published verified pins (Kryon, Apps, Entity, Game2D, crypto, Mesh Client) so a clean checkout builds with --locked.
+
 - Offer the standalone Wurm ZX download in Wurm’s own releases, alongside its portable archive.
 
 - Use the Apps frame type so Apfelwurm and its editor open in Arcade inside Breeze.
