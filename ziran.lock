@@ -127,12 +127,12 @@
       "url": "https://git.waozi.xyz/kryonlabs/kryon.git"
     },
     {
-      "commit": "4947b4f4071bc8b2ac5a31b3c744fbec8352977c",
+      "commit": "26f807b3405e981aa0cbdc654c55db6dfdf8b83d",
       "dependencies": {"crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "kryon": "waozi_xyz_kryonlabs_kryon_258150772d7d", "mesh_client": "waozi_xyz_ziranlang_mesh_client_57ea3dc3eb00"},
       "dependency_refs": {"crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "kryon": "258150772d7d55f07140e4d5676adeebbc258d8c", "mesh_client": "57ea3dc3eb0065898e3e48e33f0105ec595db575"},
-      "id": "waozi_xyz_waozi_apps_4947b4f4071b",
+      "id": "waozi_xyz_waozi_apps_26f807b3405e",
       "name": "Apps",
-      "ref": "4947b4f4071bc8b2ac5a31b3c744fbec8352977c",
+      "ref": "26f807b3405e981aa0cbdc654c55db6dfdf8b83d",
       "url": "https://git.waozi.xyz/waozi/apps.git"
     },
     {
@@ -224,8 +224,8 @@
     }
   ],
   "root": {
-    "dependencies": {"apps": "waozi_xyz_waozi_apps_4947b4f4071b", "crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "entity": "waozi_xyz_waozi_entity_72f59a88c630", "game2d": "waozi_xyz_kryonlabs_game2d_f1da0b5e1be3", "kryon": "waozi_xyz_kryonlabs_kryon_258150772d7d", "mingcute": "github_com_kryonlabs_mingcute_9cc6872f7544"},
-    "dependency_refs": {"apps": "4947b4f4071bc8b2ac5a31b3c744fbec8352977c", "crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "entity": "72f59a88c630265fde1a59fe5534081bac949a2d", "game2d": "f1da0b5e1be35775b72226b106139c57fa2b00a5", "kryon": "258150772d7d55f07140e4d5676adeebbc258d8c", "mingcute": "master"},
+    "dependencies": {"apps": "waozi_xyz_waozi_apps_26f807b3405e", "crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "entity": "waozi_xyz_waozi_entity_72f59a88c630", "game2d": "waozi_xyz_kryonlabs_game2d_f1da0b5e1be3", "kryon": "waozi_xyz_kryonlabs_kryon_258150772d7d", "mingcute": "github_com_kryonlabs_mingcute_9cc6872f7544"},
+    "dependency_refs": {"apps": "26f807b3405e981aa0cbdc654c55db6dfdf8b83d", "crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "entity": "72f59a88c630265fde1a59fe5534081bac949a2d", "game2d": "f1da0b5e1be35775b72226b106139c57fa2b00a5", "kryon": "258150772d7d55f07140e4d5676adeebbc258d8c", "mingcute": "master"},
     "name": "Apfelwurm"
   },
   "toolchain": {

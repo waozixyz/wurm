@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Move the locked graph to the final published pins: Kryon 25815077 (drops the duplicate tree_draw frame export), Apps 4947b4f4, Entity 72f59a88 and Game2D f1da0b5e; ziran check, the input/editor-campaign/UI routes, the portable ZX bundles and both Android ABIs build against it.
+- Move the locked graph to the published pins that accept declared host floors: Kryon 25815077, Apps 26f807b3, Entity 72f59a88 and Game2D f1da0b5e; ziran check, the portable ZX 29 bundles (host API 50, oldest 50) and both arcade entry scopes pass against it.
 
 - Raise the game and editor catalogs to the current host contract: host API 50 with oldest 50, matching the ZX29 bundles the current toolchain exports.
 
