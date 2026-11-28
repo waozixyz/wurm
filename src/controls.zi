@@ -104,9 +104,11 @@ WriteRecord :: (name: string, bytes: []u8) -> bool {
         File.CloseFile(file)
         if written != bytes.count { return false }
         temporary: [192]u8
-        text := Path("record.tmp")
-        for byte, at: text { temporary[at] = byte }
-        temporary[text.count] = 0
+        {
+            text := Path("record.tmp")
+            for byte, at: text { temporary[at] = byte }
+            temporary[text.count] = 0
+        }
         renamed := File.RenamePath(TextUntilNul(temporary[:]), Path(name))
         #if #defined(PLATFORM_WEB) {
             return renamed && BrowserStorage.BundleStorageFlush()

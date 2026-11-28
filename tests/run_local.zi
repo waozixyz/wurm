@@ -182,52 +182,29 @@ Hosted :: () -> bool {
     return Test("hosted_test", "hosted-test", hosted[:], "", none[:])
 }
 
-// A headless picture from the shot host: 960x600 with real artwork.
+// A plain desktop --png capture: 960x600 with real artwork, on dummy SDL
+// drivers so the headless run never opens a display.
 Shot :: (name: string, settings: []string) -> bool {
-    ppm: Vec(u8)
-    BuilderPrint(*ppm, "build/research/%.ppm", name)
-    path := BuilderFinish(ppm)
+    log: Vec(u8)
+    BuilderPrint(*log, "build/research/%.log", name)
+    log_path := BuilderFinish(log)
+    png: Vec(u8)
+    BuilderPrint(*png, "build/research/%.png", name)
+    path := BuilderFinish(png)
     command: Vec(string)
     VecPush(command, "ziran"); VecPush(command, "run")
     if Locked() { VecPush(command, "--locked") }
-    VecPush(command, "shot")
+    VecPush(command, "--png"); VecPush(command, path)
     environment := BuildEnvironment(settings)
+    VecPush(environment, "WURM_WINDOW=960x600")
+    VecPush(environment, "SDL_AUDIODRIVER=dummy")
+    VecPush(environment, "SDL_VIDEODRIVER=dummy")
     run: ProcessRun
-    options: ProcessOptions = .{arguments = VecSlice(command, 0, command.count), environment = VecSlice(environment, 0, environment.count), output_path = path}
+    options: ProcessOptions = .{arguments = VecSlice(command, 0, command.count), environment = VecSlice(environment, 0, environment.count), output_path = log_path}
     if !RunProcess(options, *run) || run.code != 0 { return false }
-    data, found := ReadEntireFile(path)
-    if !found { return false }
-    // P3 (decimal) or P6 (binary): WIDTH HEIGHT 255, then RGB rows.
-    words: [4]string
-    at: s64
-    for w: 0..3 {
-        while at < data.count && TextIsSpace(data[at]) { at += 1 }
-        start := at
-        while at < data.count && !TextIsSpace(data[at]) { at += 1 }
-        words[w] = data[start:at]
-    }
-    width, width_ok := TextInteger(words[1])
-    height, height_ok := TextInteger(words[2])
-    if (words[0] != "P3" && words[0] != "P6") || !width_ok || !height_ok || width != 960 || height != 600 { return false }
-    image := NewImage(960, 600, 0, 0, 0, 255)
-    if words[0] == "P6" {
-        at += 1
-        if data.count - at < 960 * 600 * 3 { return false }
-        for i: 0..960 * 600 - 1 { for c: 0..2 { image.pixels[i * 4 + c] = data[at + i * 3 + c] } }
-    } else {
-        for i: 0..960 * 600 * 3 - 1 {
-            while at < data.count && TextIsSpace(data[at]) { at += 1 }
-            value: s64
-            digits: s64
-            while at < data.count && data[at] >= #char "0" && data[at] <= #char "9" { value = value * 10 + cast(s64)(data[at] - #char "0"); at += 1; digits += 1 }
-            if digits == 0 || value > 255 { return false }
-            image.pixels[(i / 3) * 4 + i % 3] = cast(u8)value
-        }
-    }
-    if ImageColorCountOver(*image, 100) <= 100 { return false }
-    png: Vec(u8)
-    BuilderPrint(*png, "build/research/%.png", name)
-    return WritePNGFile(BuilderFinish(png), *image, false)
+    image := ReadPNGFile(path)
+    if image.width != 960 || image.height != 600 { return false }
+    return ImageColorCountOver(*image, 100) > 100
 }
 
 // Whether the picture has more than LIMIT colours.

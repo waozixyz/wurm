@@ -132,52 +132,60 @@ Pump :: (now: s64, playing: bool) {
     }
     if now < poll_at { return }
     poll_at = now + 10000
-    shop := Account.Service("entity.game-shop", "status")
-    unused ReadStringText(shop, FieldAt(shop, 0, "status"), status[:])
-    unused ReadStringText(shop, FieldAt(shop, 0, "device"), device[:])
-    value := ReadNumber(shop, FieldAt(shop, 0, "owned"))
-    if value.valid && value.value >= 0.0 && value.value <= 910.0 { owned = cast(s32)value.value & 910 }
-    christmas_claimable = MatchLiteral(shop, FieldAt(shop, 0, "christmas_claimable"), "true")
-    special_supported = MatchLiteral(shop, FieldAt(shop, 0, "special_skins"), "true")
-    // Coins bought with Dew belong to the account that paid for them.
-    shop_owner: [65]u8
-    unused ReadStringText(shop, FieldAt(shop, 0, "owner"), shop_owner[:])
-    bought := ReadNumber(shop, FieldAt(shop, 0, "coins"))
-    same := Progress.owner[0] != 0 && TextUntilNul(shop_owner[:]) == TextUntilNul(Progress.owner[:])
-    Rewards.bought_coins = ifx same && bought.valid && bought.value >= 0.0 && bought.value <= 1000000000.0 then cast(s32)bought.value else 0
+    // The shop answer borrows the shared account buffer; scope every view of
+    // it so none is live when the records request below reuses the buffer.
+    {
+        shop := Account.Service("entity.game-shop", "status")
+        unused ReadStringText(shop, FieldAt(shop, 0, "status"), status[:])
+        unused ReadStringText(shop, FieldAt(shop, 0, "device"), device[:])
+        value := ReadNumber(shop, FieldAt(shop, 0, "owned"))
+        if value.valid && value.value >= 0.0 && value.value <= 910.0 { owned = cast(s32)value.value & 910 }
+        christmas_claimable = MatchLiteral(shop, FieldAt(shop, 0, "christmas_claimable"), "true")
+        special_supported = MatchLiteral(shop, FieldAt(shop, 0, "special_skins"), "true")
+        // Coins bought with Dew belong to the account that paid for them.
+        shop_owner: [65]u8
+        unused ReadStringText(shop, FieldAt(shop, 0, "owner"), shop_owner[:])
+        bought := ReadNumber(shop, FieldAt(shop, 0, "coins"))
+        same := Progress.owner[0] != 0 && TextUntilNul(shop_owner[:]) == TextUntilNul(Progress.owner[:])
+        Rewards.bought_coins = ifx same && bought.valid && bought.value >= 0.0 && bought.value <= 1000000000.0 then cast(s32)bought.value else 0
+    }
     if Progress.owner[0] == 0 || device[0] == 0 { return }
-    reply := Account.Service("entity.records", "{\"operation\":\"list\",\"kind\":\"wurm-player\",\"fields\":[\"played_ms\",\"visited\",\"skin\",\"replays\"]}")
-    records := FieldAt(reply, 0, "records")
-    if records >= 0 {
-        other_played = 0
-        other_replays: s64 = 0
-        index: s32 = 0
-        while true {
-            at := ElementAt(reply, records, index)
-            if at < 0 { break }
-            id: [33]u8
-            unused ReadStringText(reply, FieldAt(reply, at, "id"), id[:])
-            duration := ReadNumber(reply, FieldAt(reply, at, "played_ms"))
-            chosen := ReadNumber(reply, FieldAt(reply, at, "skin"))
-            if duration.valid && duration.value >= 0.0 && duration.value <= 315576000000.0 {
-                if TextUntilNul(id[:]) == TextUntilNul(device[:]) {
-                    if cast(s64)duration.value > played { played = cast(s64)duration.value }
-                } else { other_played += cast(s64)duration.value }
+    // The records answer borrows the shared account buffer; scope every view
+    // of it so none is live when the put request below reuses the buffer.
+    {
+        reply := Account.Service("entity.records", "{\"operation\":\"list\",\"kind\":\"wurm-player\",\"fields\":[\"played_ms\",\"visited\",\"skin\",\"replays\"]}")
+        records := FieldAt(reply, 0, "records")
+        if records >= 0 {
+            other_played = 0
+            other_replays: s64 = 0
+            index: s32 = 0
+            while true {
+                at := ElementAt(reply, records, index)
+                if at < 0 { break }
+                id: [33]u8
+                unused ReadStringText(reply, FieldAt(reply, at, "id"), id[:])
+                duration := ReadNumber(reply, FieldAt(reply, at, "played_ms"))
+                chosen := ReadNumber(reply, FieldAt(reply, at, "skin"))
+                if duration.valid && duration.value >= 0.0 && duration.value <= 315576000000.0 {
+                    if TextUntilNul(id[:]) == TextUntilNul(device[:]) {
+                        if cast(s64)duration.value > played { played = cast(s64)duration.value }
+                    } else { other_played += cast(s64)duration.value }
+                }
+                replayed := ReadNumber(reply, FieldAt(reply, at, "replays"))
+                if TextUntilNul(id[:]) != TextUntilNul(device[:]) && replayed.valid && replayed.value >= 0.0 &&
+                replayed.value <= 100000000.0 { other_replays += cast(s64)replayed.value }
+                if !dirty && TextUntilNul(id[:]) == TextUntilNul(device[:]) &&
+                chosen.valid && chosen.value >= 0.0 && chosen.value < cast(float64)Rewards.SKIN_COUNT &&
+                chosen.value == cast(float64)cast(s32)chosen.value && Available(cast(s32)chosen.value) {
+                    skin = cast(s32)chosen.value
+                    Save()
+                }
+                flag := FieldAt(reply, at, "visited")
+                if flag >= 0 && reply[flag] == #char "t" { visited = true }
+                index += 1
             }
-            replayed := ReadNumber(reply, FieldAt(reply, at, "replays"))
-            if TextUntilNul(id[:]) != TextUntilNul(device[:]) && replayed.valid && replayed.value >= 0.0 &&
-            replayed.value <= 100000000.0 { other_replays += cast(s64)replayed.value }
-            if !dirty && TextUntilNul(id[:]) == TextUntilNul(device[:]) &&
-            chosen.valid && chosen.value >= 0.0 && chosen.value < cast(float64)Rewards.SKIN_COUNT &&
-            chosen.value == cast(float64)cast(s32)chosen.value && Available(cast(s32)chosen.value) {
-                skin = cast(s32)chosen.value
-                Save()
-            }
-            flag := FieldAt(reply, at, "visited")
-            if flag >= 0 && reply[flag] == #char "t" { visited = true }
-            index += 1
+            Rewards.other_replays = other_replays
         }
-        Rewards.other_replays = other_replays
     }
     if Progress.replays != reported_replays { dirty = true }
     if !dirty { return }

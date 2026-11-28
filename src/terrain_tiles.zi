@@ -9,6 +9,8 @@
 #import "kryon/drawing_props"
 Image :: #import "kryon/image";
 Box :: #import "kryon/box";
+ImageView :: #import "kryon/tsx/image";
+BoxView :: #import "kryon/tsx/box";
 Field :: #import, file "terrain_field.zi";
 
 SWATCH :: 128.0;
@@ -34,10 +36,10 @@ Snap :: (value: float32) -> float32 { return cast(float32)cast(s32)(value + 0.5)
 // One cell of material KIND, cut from where it lies in the repeating swatch.
 Swatch :: (session: Session, key: u64, asset: string, bounds: Rectangle, area: s32, kind: s32, x: s32, y: s32) {
     step := SWATCH / cast(float32)SWATCH_CELLS
-    unused Image.Draw(session, Image.Props.{.key = key, .asset_path = asset, .bounds = bounds,
+    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = key, .asset_path = asset, .bounds = bounds,
         .source = Rectangle.{cast(float32)kind * SWATCH + cast(float32)(x % SWATCH_CELLS) * step,
             cast(float32)area * SWATCH + cast(float32)(y % SWATCH_CELLS) * step, step, step},
-        .smooth = true, .alt_text = "Board terrain"})
+        .smooth = true, .alt_text = "Board terrain"}})
 }
 
 // Draws BOARD's terrain into STAGE from the materials picture ASSET. KEY
@@ -62,9 +64,9 @@ DrawMaterialTiles :: (session: Session, key: u64, stage: Rectangle, asset: strin
             kind := MaterialOf(cells.classes[at])
             if kind != 1 && kind != 2 { continue }
             bounds := CellBounds(stage, columns, rows, cast(s32)x, cast(s32)y)
-            unused Box.Draw(session, Box.Props.{.key = key + 760000 + cast(u64)at,
+            unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key + 760000 + cast(u64)at,
                 .bounds = Rectangle.{bounds.x + bounds.width * 0.22, bounds.y + bounds.height * 0.28, bounds.width, bounds.height},
-                .fill = Color.{12, 24, 14, 70}, .radius = bounds.width * 0.3})
+                .fill = Color.{12, 24, 14, 70}, .radius = bounds.width * 0.3}})
         }
     }
     for y: 0..rows - 1 {
@@ -80,8 +82,8 @@ DrawMaterialTiles :: (session: Session, key: u64, stage: Rectangle, asset: strin
 
 // A palette swatch of material KIND for the editor.
 DrawMaterialSwatch :: (session: Session, key: u64, asset: string, bounds: Rectangle, area: s32, kind: s32) {
-    unused Image.Draw(session, Image.Props.{.key = key, .asset_path = asset, .bounds = bounds,
+    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = key, .asset_path = asset, .bounds = bounds,
         .source = Rectangle.{cast(float32)kind * SWATCH + SWATCH * 0.25, cast(float32)area * SWATCH + SWATCH * 0.25,
             SWATCH * 0.5, SWATCH * 0.5},
-        .smooth = true, .alt_text = "Terrain brush"})
+        .smooth = true, .alt_text = "Terrain brush"}})
 }

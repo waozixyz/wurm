@@ -125,6 +125,7 @@ ApplyEnvironmentRoot :: () {
 
 custom_path: [160]u8;
 custom_temp: [160]u8;
+custom_final: [160]u8;
 LevelPath :: (level: s32, suffix: string, portrait: bool = false) -> string {
     at := CopyText(custom_path[:], 0, RootText())
     at = CopyText(custom_path[:], at, "level")
@@ -441,11 +442,22 @@ SaveCustomLevel :: (level: s32, board: []u8, objects: []u8, apples: s32, portrai
         if !Storage.WriteLevel(LevelPath(level, ".dat", portrait), bytes[:]) { return false }
     } else {
     unused File.CreateDirectory(RootText())
-    // LevelPath borrows one buffer, so the temporary name is copied aside
-    // before the final name is built.
-    temporary := LevelPath(level, ".tmp", portrait)
-    for index: 0..temporary.count - 1 { custom_temp[index] = temporary[index] }
-    temporary_text := BufferText(custom_temp[:], cast(s32)temporary.count)
+    // LevelPath borrows one buffer, so both names are copied aside in their
+    // own scopes; no borrowed view stays live across a second LevelPath call.
+    final_length: s32 = 0
+    {
+        final := LevelPath(level, ".dat", portrait)
+        for index: 0..final.count - 1 { custom_final[index] = final[index] }
+        final_length = cast(s32)final.count
+    }
+    temporary_length: s32 = 0
+    {
+        temporary := LevelPath(level, ".tmp", portrait)
+        for index: 0..temporary.count - 1 { custom_temp[index] = temporary[index] }
+        temporary_length = cast(s32)temporary.count
+    }
+    temporary_text := BufferText(custom_temp[:], temporary_length)
+    final_text := BufferText(custom_final[:], final_length)
     file := File.OpenReplace(temporary_text)
     if !file.valid { return false }
     written := File.WriteAt(file, bytes[:], 0)
@@ -454,7 +466,7 @@ SaveCustomLevel :: (level: s32, board: []u8, objects: []u8, apples: s32, portrai
         unused File.RemoveFile(temporary_text)
         return false
     }
-    if !File.RenamePath(temporary_text, LevelPath(level, ".dat", portrait)) {
+    if !File.RenamePath(temporary_text, final_text) {
         unused File.RemoveFile(temporary_text)
         return false
     }

@@ -83,20 +83,27 @@ HasPreviewCellRun :: (session: Session, key: u64, x: s32, y: s32, columns: s32) 
 }
 // Presses and releases the control with KEY, drawing a frame for each.
 Click :: (session: Session, key: u64) -> bool {
+    // Resolve the node inside the scan; frames below rebuild the tree, so no
+    // tree-backed value may stay live across them.
+    x: float32 = 0
+    y: float32 = 0
+    found := false
     for index: cast(s32)0..TreeCount(session) - 1 {
         node := TreeNodeAt(session, index)
         if node.key != key { continue }
-        x := node.bounds.x + node.bounds.width / 2.0
-        y := node.bounds.y + node.bounds.height / 2.0
-        unused TreePointerUpdate(session, PointerFrame.{x, y, true, true, false})
-        Draw(session, 390.0, 780.0)
-        unused TreePointerUpdate(session, PointerFrame.{x, y, false, false, true})
-        Draw(session, 390.0, 780.0)
-        // A click that changes page or notice shows in the next frame.
-        Draw(session, 390.0, 780.0)
-        return true
+        x = node.bounds.x + node.bounds.width / 2.0
+        y = node.bounds.y + node.bounds.height / 2.0
+        found = true
+        break
     }
-    return false
+    if !found { return false }
+    unused TreePointerUpdate(session, PointerFrame.{x, y, true, true, false})
+    Draw(session, 390.0, 780.0)
+    unused TreePointerUpdate(session, PointerFrame.{x, y, false, false, true})
+    Draw(session, 390.0, 780.0)
+    // A click that changes page or notice shows in the next frame.
+    Draw(session, 390.0, 780.0)
+    return true
 }
 
 // A fake publications service: every request answers pending, then the next
@@ -247,8 +254,12 @@ main :: () -> s32 {
     Progress.poll_at = 0
     Draw(session, 390.0, 780.0)
     current: [65]u8
-    status := Account.Service("entity.records", "{\"operation\":\"status\"}")
-    Expect(ReadStringText(status, FieldAt(status, 0, "account"), current[:]) == 64, "provider finished the private account change")
+    // The status answer borrows the shared account buffer; scope it so no
+    // tree-backed view overlaps the frames below that pump the provider.
+    {
+        status := Account.Service("entity.records", "{\"operation\":\"status\"}")
+        Expect(ReadStringText(status, FieldAt(status, 0, "account"), current[:]) == 64, "provider finished the private account change")
+    }
     Expect(TextUntilNul(Progress.owner[:]) == TextUntilNul(current[:]), "open overlay follows the provider account")
     Expect(Model.ProfileLeaderboardDecode(Board.EntityLeaderboardAnswer(""), *page) &&
         page.board_count == 1 && page.row_count == 1 && page.rows[0].own &&

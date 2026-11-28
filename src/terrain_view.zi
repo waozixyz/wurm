@@ -8,6 +8,8 @@
 #import "kryon/bitmap_image"
 Image :: #import "kryon/image";
 Box :: #import "kryon/box";
+ImageView :: #import "kryon/tsx/image";
+BoxView :: #import "kryon/tsx/box";
 Terrain :: #import, file "terrain.zi";
 Field :: #import, file "terrain_field.zi";
 
@@ -42,8 +44,8 @@ DrawTerrain :: (session: Session, key: u64, stage: Rectangle, board: []u8, colum
     area: s32, gate_posts: bool) -> bool {
     unused Terrain.TerrainUpdate(*renderer, board, columns, rows, area, CellFor(stage.width, columns), gate_posts)
     if !renderer.ready || !Upload(session) { return false }
-    unused Image.Draw(session, Image.Props.{.key = key, .texture = picture, .bounds = stage, .smooth = true,
-        .alt_text = "Board terrain"})
+    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = key, .texture = picture, .bounds = stage, .smooth = true,
+        .alt_text = "Board terrain"}})
     return true
 }
 
@@ -93,12 +95,12 @@ DrawWaterGlints :: (session: Session, key: u64, stage: Rectangle, frame: s32) {
             cy := stage.y + (cast(float32)y + 0.2 + 0.6 * cast(float32)((seed / 97) % 89) / 89.0) * scale
             length := scale * (0.16 + 0.12 * glow)
             thick := scale * 0.05 + 1.0
-            unused Box.Draw(session, Box.Props.{.key = key + count * 2,
+            unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key + count * 2,
                 .bounds = Rectangle.{cx - length * 0.5, cy - thick * 0.5, length, thick},
-                .fill = Color.{236, 250, 255, cast(u8)(170.0 * glow)}, .radius = thick * 0.5})
-            unused Box.Draw(session, Box.Props.{.key = key + count * 2 + 1,
+                .fill = Color.{236, 250, 255, cast(u8)(170.0 * glow)}, .radius = thick * 0.5}})
+            unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key + count * 2 + 1,
                 .bounds = Rectangle.{cx - thick * 0.6, cy - thick * 0.6, thick * 1.2, thick * 1.2},
-                .fill = Color.{255, 255, 255, cast(u8)(200.0 * glow)}, .radius = thick * 0.6})
+                .fill = Color.{255, 255, 255, cast(u8)(200.0 * glow)}, .radius = thick * 0.6}})
             count += 1
             if count >= 60 { return }
         }

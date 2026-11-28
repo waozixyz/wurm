@@ -1,12 +1,15 @@
 // The desktop entry. It runs Kryon's desktop loop in a 1280x760 window, or
 // the size WURM_WINDOW=WxH gives, so the mobile-first layout can be checked
-// in landscape and portrait.
+// in landscape and portrait. WORM_SHOT_* selects a screen for --png capture;
+// the scenarios used to live in the removed pixmap host.
 DesktopLoop :: #import "kryon/desktop_loop";
 #import "kryon/tree_frame"
 #import "std/environment_linux"
 #import "std/number_text"
 App :: #import "app";
 AudioFrame :: #import "audio_frame";
+Game :: #import, file "game.zi";
+Local :: #import, file "multiplayer.zi";
 
 // The window size WURM_WINDOW asks for, when both sides are at least 240.
 WindowSize :: () -> (width: s32, height: s32) {
@@ -40,6 +43,49 @@ StartScreen :: () {
     App.EditorAtStartup(cast(s32)level)
 }
 
+// Screenshot scenarios for plain desktop --png capture. WORM_SHOT_LEVEL
+// picks a level (1-based); one further variable picks the screen.
+ShotSetup :: () {
+    level := cast(s32)EnvironmentNumber("WORM_SHOT_LEVEL", 0)
+    if level > 0 {
+        Game.StartGame(*App.game, level - 1, 0)
+        for i: 0..31 { Game.Tick(*App.game) }
+        App.game.mode = Game.MODE_PAUSED
+    }
+    if EnvironmentText("WORM_SHOT_BOARD") != "" {
+        App.game.started = true
+        App.game.mode = Game.MODE_PLAYING
+        App.game.next_step = 9223372036854775000
+    }
+    if EnvironmentText("WORM_SHOT_VOLUME") != "" { App.sound_popup = true }
+    if EnvironmentText("WORM_SHOT_LOCAL") != "" {
+        // A four-player round a moment after the start, tails still in the openings.
+        App.game.started = true
+        App.local_players = 4
+        unused Local.Start(*App.local_round, 4, 0, 7)
+        for i: 0..5 { Local.TickRound(*App.local_round) }
+        App.game.mode = App.MODE_LOCAL
+    }
+    if EnvironmentText("WORM_SHOT_SETTINGS") != "" {
+        App.game.started = true
+        App.game.mode = Game.MODE_SETTINGS
+    }
+    if EnvironmentText("WORM_SHOT_STAGES") != "" {
+        App.game.started = true
+        App.OpenStages()
+    }
+    if EnvironmentText("WORM_SHOT_EDITOR") != "" {
+        // WORM_SHOT_LEVEL picks which level the editor frame shows; the
+        // started flag keeps Frame's first-run OpenStages from overriding it.
+        App.game.started = true
+        App.OpenEditor(ifx level > 0 then level - 1 else 0)
+        if EnvironmentText("WORM_SHOT_BROWSER") != "" { App.editor.browsing = true }
+        if EnvironmentText("WORM_SHOT_TURN") != "" { App.EditorTurn() }
+    }
+}
+
+ShotPortrait :: () -> bool { return EnvironmentText("WORM_SHOT_PORTRAIT") != "" }
+
 #program_export
 main :: () -> s32 {
     // A direct launch starts beside the executable in build/.
@@ -50,7 +96,9 @@ main :: () -> s32 {
     AudioFrame.Enable()
     defer { App.CloseAudio() }
     StartScreen()
+    ShotSetup()
     width, height := WindowSize()
+    if ShotPortrait() { width = 390; height = 780 }
     unused TreeFrameUse()
     return DesktopLoop.Run(App.Frame, width, height)
 }

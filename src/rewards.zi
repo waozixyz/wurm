@@ -531,38 +531,42 @@ SyncPump :: (now: s64) {
     if now < poll_at { return }
     poll_at = now + 10000
     if !SameAccount() { return }
-    reply := Account.Service("entity.records", "{\"operation\":\"get\",\"kind\":\"wurm-cosmetics\",\"id\":\"00000000000000000000000000000002\"}")
-    document := FieldAt(reply, 0, "document")
+    // The records answer borrows the shared account buffer; scope every view
+    // of it so none is live when the put request below reuses the buffer.
     status: [16]u8
-    unused ReadStringText(reply, FieldAt(reply, 0, "status"), status[:])
-    if document >= 0 {
-        remote_days := ReadNumber(reply, FieldAt(reply, document, "days"))
-        remote_last := ReadNumber(reply, FieldAt(reply, document, "last"))
-        remote_skins := ReadNumber(reply, FieldAt(reply, document, "skins"))
-        remote_dew := ReadNumber(reply, FieldAt(reply, document, "dew"))
-        valid := remote_days.valid && remote_days.value >= 0.0 && remote_days.value <= 65535.0 &&
-            remote_days.value == cast(float64)cast(s32)remote_days.value &&
-            remote_last.valid && remote_last.value >= -1.0 && remote_last.value <= 4000000.0 &&
-            remote_skins.valid && remote_skins.value >= 0.0 && remote_skins.value <= 65535.0 &&
-            remote_dew.valid && remote_dew.value >= 0.0 && remote_dew.value <= 31.0
-        remote_kept_coins := StoredCount(reply, document, "kept_coins", cast(float64)KEPT_COINS_LIMIT)
-        remote_kept_skins := StoredCount(reply, document, "kept_skins", 65535.0)
-        remote_kept_dew := StoredCount(reply, document, "kept_dew", 31.0)
-        valid = valid && remote_kept_coins >= 0 && remote_kept_skins >= 0 && remote_kept_dew >= 0
-        if valid {
-            stored_days := cast(s32)remote_days.value
-            stored_last := cast(s64)remote_last.value
-            stored_skins := cast(s32)remote_skins.value & REWARD_SKINS
-            stored_dew := cast(s32)remote_dew.value & 31
-            stored_kept_coins := cast(s32)remote_kept_coins
-            stored_kept_skins := cast(s32)remote_kept_skins & REWARD_SKINS
-            stored_kept_dew := cast(s32)remote_kept_dew & 31
-            MergePlan(stored_days, stored_last, stored_skins, stored_dew, stored_kept_coins, stored_kept_skins, stored_kept_dew)
-            if days != stored_days || last_day != stored_last || coin_skins != stored_skins || dew_done != stored_dew ||
-                kept_coins != stored_kept_coins || kept_skins != stored_kept_skins || kept_dew != stored_kept_dew { dirty = true }
-            unused Save()
-        }
-    } else if TextUntilNul(status[:]) == "missing" && (days > 0 || coin_skins != 0 || dew_done != 0 || kept_coins != 0 || kept_skins != 0 || kept_dew != 0) { dirty = true }
+    {
+        reply := Account.Service("entity.records", "{\"operation\":\"get\",\"kind\":\"wurm-cosmetics\",\"id\":\"00000000000000000000000000000002\"}")
+        document := FieldAt(reply, 0, "document")
+        unused ReadStringText(reply, FieldAt(reply, 0, "status"), status[:])
+        if document >= 0 {
+            remote_days := ReadNumber(reply, FieldAt(reply, document, "days"))
+            remote_last := ReadNumber(reply, FieldAt(reply, document, "last"))
+            remote_skins := ReadNumber(reply, FieldAt(reply, document, "skins"))
+            remote_dew := ReadNumber(reply, FieldAt(reply, document, "dew"))
+            valid := remote_days.valid && remote_days.value >= 0.0 && remote_days.value <= 65535.0 &&
+                remote_days.value == cast(float64)cast(s32)remote_days.value &&
+                remote_last.valid && remote_last.value >= -1.0 && remote_last.value <= 4000000.0 &&
+                remote_skins.valid && remote_skins.value >= 0.0 && remote_skins.value <= 65535.0 &&
+                remote_dew.valid && remote_dew.value >= 0.0 && remote_dew.value <= 31.0
+            remote_kept_coins := StoredCount(reply, document, "kept_coins", cast(float64)KEPT_COINS_LIMIT)
+            remote_kept_skins := StoredCount(reply, document, "kept_skins", 65535.0)
+            remote_kept_dew := StoredCount(reply, document, "kept_dew", 31.0)
+            valid = valid && remote_kept_coins >= 0 && remote_kept_skins >= 0 && remote_kept_dew >= 0
+            if valid {
+                stored_days := cast(s32)remote_days.value
+                stored_last := cast(s64)remote_last.value
+                stored_skins := cast(s32)remote_skins.value & REWARD_SKINS
+                stored_dew := cast(s32)remote_dew.value & 31
+                stored_kept_coins := cast(s32)remote_kept_coins
+                stored_kept_skins := cast(s32)remote_kept_skins & REWARD_SKINS
+                stored_kept_dew := cast(s32)remote_kept_dew & 31
+                MergePlan(stored_days, stored_last, stored_skins, stored_dew, stored_kept_coins, stored_kept_skins, stored_kept_dew)
+                if days != stored_days || last_day != stored_last || coin_skins != stored_skins || dew_done != stored_dew ||
+                    kept_coins != stored_kept_coins || kept_skins != stored_kept_skins || kept_dew != stored_kept_dew { dirty = true }
+                unused Save()
+            }
+        } else if TextUntilNul(status[:]) == "missing" && (days > 0 || coin_skins != 0 || dew_done != 0 || kept_coins != 0 || kept_skins != 0 || kept_dew != 0) { dirty = true }
+    }
     if !dirty { return }
     out: Vec(u8)
     BuilderPrint(*out, "{\"operation\":\"put\",\"kind\":\"wurm-cosmetics\",\"schema\":\"wurm.rewards.v1\",\"id\":\"%\",\"document\":{\"days\":%,\"last\":%,\"skins\":%,\"dew\":%,\"kept_coins\":%,\"kept_skins\":%,\"kept_dew\":%}}",

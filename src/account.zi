@@ -68,6 +68,7 @@
     #import "kryon/tree_input"
     #import "kryon/key_input"
     Text :: #import "kryon/text";
+    TextView :: #import "kryon/tsx/text";
     #import "kryon/text_align"
     #import "kryon/open_uri"
     #if #defined(ANDROID_BUILD) {
@@ -200,9 +201,9 @@
         problem := Entity.EntityHostProblem()
         if !ready && problem == "" { problem = "The profile could not start. Reload the page to try again." }
         if problem == "" { return }
-        unused Text.Draw(session, Text.Props.{.key = 29010, .text = Locale.Text(problem), .size = 18, .wrap = Text.Wrap.TextWrapAuto,
+        unused TextView.Text(.{.session = session, .props = Text.Props.{.key = 29010, .text = Locale.Text(problem), .size = 18, .wrap = Text.Wrap.TextWrapAuto,
                 .align = TextAlign.TextAlignCenter,
-                .bounds = Rectangle.{bounds.x + 24.0, bounds.y + 48.0, bounds.width - 48.0, 120.0}})
+                .bounds = Rectangle.{bounds.x + 24.0, bounds.y + 48.0, bounds.width - 48.0, 120.0}}})
     }
     Back :: () {
         if !ready { visible = false; return }

@@ -329,36 +329,45 @@ Pump :: (now: s64) -> bool {
     }
     // A best run recorded before the leaderboard could take it goes now.
     Load()
-    status := Account.Service("entity.records", "{\"operation\":\"status\"}")
+    // The answer borrows the shared account buffer; scope the view so it is
+    // dead before Report and the sync request below re-use that buffer.
     current: [65]u8
-    if ReadStringText(status, FieldAt(status, 0, "account"), current[:]) < 0 { return false }
-    changed := TextUntilNul(current[:]) != TextUntilNul(owner[:])
-    if changed {
-        owner = current
-        loaded = false
-        challenge_loaded = false
-        level = 0; lives = START_LIVES; score = 0; unlocked = 0; replays = 0
-        best_level = 0; best_score = 0; reported_level = -1; reported_score = -1
-        completed = .{}
-        challenge_completed = .{}
-        dirty = false
-        Load()
+    changed := false
+    {
+        status := Account.Service("entity.records", "{\"operation\":\"status\"}")
+        if ReadStringText(status, FieldAt(status, 0, "account"), current[:]) < 0 { return false }
+        changed = TextUntilNul(current[:]) != TextUntilNul(owner[:])
+        if changed {
+            owner = current
+            loaded = false
+            challenge_loaded = false
+            level = 0; lives = START_LIVES; score = 0; unlocked = 0; replays = 0
+            best_level = 0; best_score = 0; reported_level = -1; reported_score = -1
+            completed = .{}
+            challenge_completed = .{}
+            dirty = false
+            Load()
+        }
     }
     if !changed { unused FlushCompletions() }
     // Register even a fresh zero-score player, after selecting this account's
     // local save so another account's best run cannot enter its leaderboard.
     Report()
     if current[0] == 0 { return changed }
-    reply := Account.Service("entity.records", "{\"operation\":\"get\",\"kind\":\"game-progress\",\"game\":\"wurm\"}")
     record: Shared.GameProgressRecord
     unused CopyCString("wurm", record.game[:])
     record.unlocked = 1
-    if Shared.GameProgressReply(reply, *record) && TextUntilNul(record.game[:]) == "wurm" {
-        if record.unlocked - 1 > unlocked && record.unlocked <= LEVELS { unlocked = record.unlocked - 1; unused SaveUnlocked() }
-        for index: 0..199 {
-            if record.completed[index] == #char "1" { completed[index] = 1 }
+    // The answer borrows the shared account buffer; scope the view so it is
+    // dead before the sync request below reuses that buffer.
+    {
+        reply := Account.Service("entity.records", "{\"operation\":\"get\",\"kind\":\"game-progress\",\"game\":\"wurm\"}")
+        if Shared.GameProgressReply(reply, *record) && TextUntilNul(record.game[:]) == "wurm" {
+            if record.unlocked - 1 > unlocked && record.unlocked <= LEVELS { unlocked = record.unlocked - 1; unused SaveUnlocked() }
+            for index: 0..199 {
+                if record.completed[index] == #char "1" { completed[index] = 1 }
+            }
+            unused Records.WriteRecord(RecordName("completed.dat"), completed[:])
         }
-        unused Records.WriteRecord(RecordName("completed.dat"), completed[:])
     }
     // Older account saves can have earned unlocks without completion marks
     // or a pending-sync marker. Migrate those unlocks without inventing wins.

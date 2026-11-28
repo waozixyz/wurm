@@ -1,24 +1,24 @@
 [package]
 name = "Apfelwurm"
-entry = "src/app.zi"
+entry = "src/app_ui.tsx"
 module_roots = ["src"]
 bridge_modules = ["app"]
 tool = "kryon"
 
 [toolchain]
-git = "https://github.com/ziranlang/ziran.git"
-ref = "0c4465a461df0bba473cf249ed30e60d94a6d364"
+git = "https://git.waozi.xyz/ziranlang/ziran.git"
+ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
 
 [dependencies.kryon]
-git = "https://github.com/kryonlabs/kryon.git"
-ref = "6816ed78665e10525a3a0a7a43e182f2fa51a0ac"
+git = "https://git.waozi.xyz/kryonlabs/kryon.git"
+ref = "f2156efb5b62e55e8514e235d60841088c7049b1"
 
 [install]
 bin = "wurm"
 
 [tool.kryon]
 default_profile = "desktop"
-entry = "src/app.zi"
+entry = "src/app_ui.tsx"
 
 [tool.kryon.profiles.desktop]
 native_artifacts = "kryon:renderer-desktop"
@@ -37,10 +37,6 @@ assets = "assets"
 [tool.kryon.profiles.android]
 backend = "android"
 
-[tool.kryon.profiles.shot]
-backend = "pixmap"
-library = "SDL2"
-host = "src/shot_host.zi"
 
 # Private Xvfb tests exercise all dialogs without changing the shipped host.
 [tool.kryon.profiles.modal-test]
@@ -65,17 +61,17 @@ git = "https://github.com/kryonlabs/mingcute.git"
 ref = "master"
 
 [dependencies.apps]
-git = "https://github.com/waozixyz/apps.git"
-ref = "7b826f4928cda2bc96c72fd75d710b516f06ebdf"
+git = "https://git.waozi.xyz/waozi/apps.git"
+ref = "5c13e3ce058bfbac15d7cd87883444ca0b55ff3b"
 
 [dependencies.entity]
-git = "https://github.com/waozixyz/entity.git"
-ref = "e743dedc40b6f39b7b6d093d06e870d6c43920ef"
+git = "https://git.waozi.xyz/waozi/entity.git"
+ref = "17aba7043360465dff0a7f8b5964f561e5c563fe"
 
 [dependencies.crypto]
-git = "https://github.com/ziranlang/crypto.git"
-ref = "master"
+git = "https://git.waozi.xyz/ziranlang/crypto.git"
+ref = "b650c1444b99a672d78b5c1a54f7026b345c1dfe"
 
 [dependencies.game2d]
-git = "https://github.com/kryonlabs/game2d.git"
-ref = "56d19eca78b304630961c2ab180ba880b304f741"
+git = "https://git.waozi.xyz/kryonlabs/game2d.git"
+ref = "d096c45a7e15a2b2ba51e920a50de2157e12f0e9"
