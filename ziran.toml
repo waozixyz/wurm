@@ -11,7 +11,7 @@ ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "f2156efb5b62e55e8514e235d60841088c7049b1"
+ref = "258150772d7d55f07140e4d5676adeebbc258d8c"
 
 [install]
 bin = "wurm"
@@ -62,11 +62,11 @@ ref = "master"
 
 [dependencies.apps]
 git = "https://git.waozi.xyz/waozi/apps.git"
-ref = "5c13e3ce058bfbac15d7cd87883444ca0b55ff3b"
+ref = "4947b4f4071bc8b2ac5a31b3c744fbec8352977c"
 
 [dependencies.entity]
 git = "https://git.waozi.xyz/waozi/entity.git"
-ref = "17aba7043360465dff0a7f8b5964f561e5c563fe"
+ref = "72f59a88c630265fde1a59fe5534081bac949a2d"
 
 [dependencies.crypto]
 git = "https://git.waozi.xyz/ziranlang/crypto.git"
@@ -74,4 +74,4 @@ ref = "b650c1444b99a672d78b5c1a54f7026b345c1dfe"
 
 [dependencies.game2d]
 git = "https://git.waozi.xyz/kryonlabs/game2d.git"
-ref = "d096c45a7e15a2b2ba51e920a50de2157e12f0e9"
+ref = "f1da0b5e1be35775b72226b106139c57fa2b00a5"

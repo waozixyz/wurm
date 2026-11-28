@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Move the locked graph to the final published pins: Kryon 25815077 (drops the duplicate tree_draw frame export), Apps 4947b4f4, Entity 72f59a88 and Game2D f1da0b5e; ziran check, the input/editor-campaign/UI routes, the portable ZX bundles and both Android ABIs build against it.
+
 - Raise the game and editor catalogs to the current host contract: host API 50 with oldest 50, matching the ZX29 bundles the current toolchain exports.
 
 - Lock the dependency graph to the published verified pins (Kryon, Apps, Entity, Game2D, crypto, Mesh Client) so a clean checkout builds with --locked.
