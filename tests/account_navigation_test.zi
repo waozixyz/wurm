@@ -18,7 +18,7 @@ Model :: #import "entity/leaderboard_model";
 #import "kryon/frame_snapshot"
 #import "kryon/tree"
 #import "kryon/tree_input"
-#import "kryon/tree_draw"
+#import "kryon/Frame"
 #import "kryon/geometry"
 #import "kryon/hosted_values"
 #import "std/c_string"

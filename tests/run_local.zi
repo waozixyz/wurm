@@ -49,7 +49,8 @@ Ziran :: (arguments: []string, extra: []string) -> bool {
 // A native tool from tools/.
 Tool :: (name: string, argument: string) -> bool {
     path: Vec(u8)
-    BuilderPrint(*path, "tools/%.zi", name)
+    BuilderPrint(*path, "tools/%", name)
+    BuilderPrint(*path, ".zi")
     arguments: [5]string = .["run", "--target=c", BuilderFinish(path), "--", argument]
     count: s64 = ifx argument.count > 0 then 5 else 3
     link: [1]string = .["LDLIBS=-lz"]
@@ -68,7 +69,8 @@ Test :: (name: string, output: string, defines: []string, link: string, environm
     entry: Vec(u8)
     BuilderPrint(*entry, "%:main", name)
     source: Vec(u8)
-    BuilderPrint(*source, "tests/%.zi", name)
+    BuilderPrint(*source, "tests/%", name)
+    BuilderPrint(*source, ".zi")
     VecPush(arguments, "--entry"); VecPush(arguments, BuilderFinish(entry))
     VecPush(arguments, "--exe"); VecPush(arguments, "-o")
     folder := JoinPath("build", output)
