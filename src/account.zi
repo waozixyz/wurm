@@ -46,7 +46,7 @@
     SystemDark :: () -> bool { return true }
     ProfileVisible :: () -> bool { return false }
     RefreshProfile :: () {}
-    DrawProfile :: (session: Session, bounds: Rectangle, key: s32, dark: bool) {}
+    ProfileFrame :: (session: Session, bounds: Rectangle, key: s32, dark: bool) -> string { return "" }
     Back :: () {}
     VisitWebsite :: () -> bool { return Service("entity.game-shop", "visit") == "queued" }
 } else #if #defined(WURM_ACCOUNTS) {
@@ -67,9 +67,6 @@
     #import "kryon/app_files"
     #import "kryon/tree_input"
     #import "kryon/key_input"
-    Text :: #import "kryon/text";
-    TextView :: #import "kryon/tsx/text";
-    #import "kryon/text_align"
     #import "kryon/open_uri"
     #if #defined(ANDROID_BUILD) {
         #import "kryon/android_jni"
@@ -154,10 +151,10 @@
         visible = true
     }
     ProfileVisible :: () -> bool { return visible }
-    // Only an account change invalidates the open Profile's loaded owner.
-    // Preserve a direct title destination when refreshing its saved state.
+    // Entity tracks owner changes while its Profile is open. Reopening the
+    // Profile here would discard any page the player opened after signing in.
     RefreshProfile :: () {
-        if !ready { return }
+        if !ready || (visible && profile_title == "Profile") { return }
         Entity.EntityHostReload()
         if !visible { return }
         page := "profile"
@@ -192,18 +189,15 @@
     }
     // A Profile that stops starts again by itself; when it cannot, say why
     // instead of leaving the page blank.
-    DrawProfile :: (session: Session, bounds: Rectangle, key: s32, dark: bool) {
+    ProfileFrame :: (session: Session, bounds: Rectangle, key: s32, dark: bool) -> string {
         if ready {
             typed: [1024]u8
             input := TextFieldInputFor(key, KeyboardModifiers(session), TypedTextTake(session, typed[:]))
-            if Entity.EntityHostFrame(session, bounds, key, KeyboardModifiers(session), input, dark) { return }
+            if Entity.EntityHostFrame(session, bounds, key, KeyboardModifiers(session), input, dark) { return "" }
         }
         problem := Entity.EntityHostProblem()
         if !ready && problem == "" { problem = "The profile could not start. Reload the page to try again." }
-        if problem == "" { return }
-        unused TextView.Text(.{.session = session, .props = Text.Props.{.key = 29010, .text = Locale.Text(problem), .size = 18, .wrap = Text.Wrap.TextWrapAuto,
-                .align = TextAlign.TextAlignCenter,
-                .bounds = Rectangle.{bounds.x + 24.0, bounds.y + 48.0, bounds.width - 48.0, 120.0}}})
+        return problem
     }
     Back :: () {
         if !ready { visible = false; return }
@@ -229,7 +223,7 @@
     SystemDark :: () -> bool { return true }
     ProfileVisible :: () -> bool { return false }
     RefreshProfile :: () {}
-    DrawProfile :: (session: Session, bounds: Rectangle, key: s32, dark: bool) {}
+    ProfileFrame :: (session: Session, bounds: Rectangle, key: s32, dark: bool) -> string { return "" }
     Back :: () {}
     // Portal copies keep players in the game: no links away.
     #if #defined(WURM_CRAZYGAMES) {

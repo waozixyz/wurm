@@ -8,8 +8,12 @@ Custom :: #import, file "custom_levels.zi";
 }
 #if #defined(WURM_PORTABLE) {
     Storage :: #import "portable_runtime";
+} else #if TARGET == .ZX {
+    Storage :: #import, file "zx_records.zi";
 } else {
     File :: #import "std/file_linux";
+}
+#if !#defined(WURM_PORTABLE) {
     #import "std/text_buffer"
     path_buffer: [192]u8;
     Path :: (name: string) -> string {
@@ -78,6 +82,8 @@ ReadRecord :: (name: string, output: []u8) -> s64 {
     }
     #if #defined(WURM_PORTABLE) {
         return Storage.ReadLevel(name, output)
+    } else #if TARGET == .ZX {
+        return Storage.ReadLevel(Path(name), output)
     } else {
         file := File.OpenRead(Path(name))
         if !file.valid { return -1 }
@@ -95,6 +101,8 @@ WriteRecord :: (name: string, bytes: []u8) -> bool {
     }
     #if #defined(WURM_PORTABLE) {
         return Storage.WriteLevel(name, bytes)
+    } else #if TARGET == .ZX {
+        return Storage.WriteLevel(Path(name), bytes)
     } else {
         Custom.EnsureLoaded()
         unused File.CreateDirectory(Custom.RootText())

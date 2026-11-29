@@ -1,6 +1,4 @@
-// The score submits bounded PCM blocks to the standard audio mixer.
-Mixer :: #import "std/audio";
-Frame :: #import, file "audio_frame.zi";
+// The score submits bounded PCM blocks to the host's audio mixer.
 #import "kryon/session"
 // The score's PCM boundary also admits a deterministic sink in local tests.
 CanOpen :: #type () -> bool;
@@ -16,27 +14,81 @@ PcmSink :: struct {
     clear: ClearStream
 }
 session: Session;
-voice: Mixer.AudioVoice = .{-1, 0};
 Bind :: (value: Session) {
     if value.slot != session.slot || value.epoch != session.epoch { Close() }
     session = value
 }
-Available :: () -> bool { return Frame.Ready() }
-Valid :: (device: u32) -> bool { return device != 0 && Mixer.AudioState(voice) != .Unloaded }
-Open :: () -> u32 {
-    voice = Mixer.AudioOpenStream(22050, 1, 2048)
-    if voice.slot < 0 { return 0 }
-    if Mixer.AudioPlay(voice) { return 1 }
-    Close()
-    return 0
+#if TARGET == .ZX {
+    #import "kryon/media_audio"
+    #import "std/text_buffer"
+    STREAM_VOICE :: 1;
+    stream_open: bool;
+
+    Voice :: (operation: MediaAudioOperation) -> MediaAudioResult {
+        return MediaAudio(session, MediaAudioCommand.{.operation = operation, .voice = STREAM_VOICE})
+    }
+    Available :: () -> bool {
+        result := Voice(.Capabilities)
+        return result.code == .Ok && (result.capabilities & cast(u32)8) != 0
+    }
+    Valid :: (device: u32) -> bool { return device != 0 && stream_open }
+    Open :: () -> u32 {
+        created := MediaAudio(session, MediaAudioCommand.{.operation = .CreateStream,
+            .voice = STREAM_VOICE, .format = .S16LE, .sample_rate = 22050, .channels = 1,
+            .frames_per_block = 2048, .gain = 1.0})
+        if created.code != .Ok { return 0 }
+        stream_open = true
+        if Voice(.Play).code == .Ok { return 1 }
+        Close()
+        return 0
+    }
+    Ready :: (device: u32) -> bool {
+        if !Valid(device) { return false }
+        status := Voice(.Status)
+        if status.code == .Missing { stream_open = false }
+        return status.code == .Ok && status.writable
+    }
+    Submit :: (device: u32, samples: []s16) -> bool {
+        if !Valid(device) || samples.count != 2048 { return false }
+        bytes: [4096]u8;
+        for sample, index: samples {
+            bits := cast(u16)sample
+            bytes[index * 2] = cast(u8)bits
+            bytes[index * 2 + 1] = cast(u8)(bits >> 8)
+        }
+        return MediaAudio(session, MediaAudioCommand.{.operation = .SubmitStream,
+            .voice = STREAM_VOICE, .pcm = TextView(bytes[:])}).code == .Ok
+    }
+    Clear :: (device: u32) {
+        if !Valid(device) { return }
+        unused Voice(.Stop)
+        if Voice(.Play).code != .Ok { Close() }
+    }
+    Close :: () {
+        if stream_open { unused Voice(.Unload) }
+        stream_open = false
+    }
+} else {
+    Mixer :: #import "std/audio";
+    Frame :: #import, file "audio_frame.zi";
+    voice: Mixer.AudioVoice = .{-1, 0};
+    Available :: () -> bool { return Frame.Ready() }
+    Valid :: (device: u32) -> bool { return device != 0 && Mixer.AudioState(voice) != .Unloaded }
+    Open :: () -> u32 {
+        voice = Mixer.AudioOpenStream(22050, 1, 2048)
+        if voice.slot < 0 { return 0 }
+        if Mixer.AudioPlay(voice) { return 1 }
+        Close()
+        return 0
+    }
+    Ready :: (device: u32) -> bool { return Valid(device) && Mixer.AudioState(voice) == .Playing && Mixer.AudioStreamWritable(voice) }
+    Submit :: (device: u32, samples: []s16) -> bool {
+        return Valid(device) && samples.count == 2048 && Mixer.AudioStreamSubmit(voice, samples)
+    }
+    Clear :: (device: u32) {
+        if !Valid(device) { return }
+        Mixer.AudioStop(voice)
+        unused Mixer.AudioPlay(voice)
+    }
+    Close :: () { Mixer.AudioUnload(voice); voice = .{-1, 0} }
 }
-Ready :: (device: u32) -> bool { return Valid(device) && Mixer.AudioState(voice) == .Playing && Mixer.AudioStreamWritable(voice) }
-Submit :: (device: u32, samples: []s16) -> bool {
-    return Valid(device) && samples.count == 2048 && Mixer.AudioStreamSubmit(voice, samples)
-}
-Clear :: (device: u32) {
-    if !Valid(device) { return }
-    Mixer.AudioStop(voice)
-    unused Mixer.AudioPlay(voice)
-}
-Close :: () { Mixer.AudioUnload(voice); voice = .{-1, 0} }

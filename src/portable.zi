@@ -3,6 +3,7 @@ Node :: #import "apps/node_app";
 #import "kryon/geometry"
 UiSession :: #import "kryon/session";
 App :: #import, file "app.zi";
+Ui :: #import "app_ui";
 Runtime :: #import "portable_runtime";
 Locale :: #import, file "localization.zi";
 host_api :: #system_library "host_api";
@@ -20,7 +21,7 @@ WurmFrame :: (message: Apps.AppMessage) -> bool {
         cast(float32)(frame.height - frame.top - frame.bottom)}
     // The portable entry and Apps may use different Kryon revisions.
     session := UiSession.Session.{.slot = frame.session.slot, .epoch = frame.session.epoch}
-    return App.Frame(session, area) == 0
+    return Ui.Frame(session, area) == 0
 }
 
 WurmBack :: (message: Apps.AppMessage) -> bool {

@@ -4,44 +4,29 @@
 // Kryon's public package surface is deliberately split by widget. Keeping
 // these imports explicit makes native and portable builds use the same API.
 Box :: #import "kryon/box";
-Button :: #import "kryon/button";
 Image :: #import "kryon/image";
-OverlayWidget :: #import "kryon/overlay";
-Slider :: #import "kryon/slider";
-Text :: #import "kryon/text";
-TextField :: #import "kryon/text_field";
 SvgIcon :: #import "kryon/svg_icon";
-BoxView :: #import "kryon/tsx/box";
-ButtonView :: #import "kryon/tsx/button";
-ImageView :: #import "kryon/tsx/image";
-TextView :: #import "kryon/tsx/text";
 SvgIconView :: #import "kryon/tsx/svg_icon";
-SliderView :: #import "kryon/tsx/slider";
-ScrollView :: #import "kryon/tsx/scroll";
-DirectionPadView :: #import "kryon/tsx/direction_pad";
-TextFieldView :: #import "kryon/tsx/text_field";
+TextField :: #import "kryon/text_field";
+BoxView :: #import "kryon/tsx/box";
+ImageView :: #import "kryon/tsx/image";
 #import "kryon/session"
 #import "kryon/geometry"
 #import "kryon/drawing_props"
-#import "kryon/control_props"
-#import "kryon/text_align"
-#import "kryon/tree"
 #if !#defined(WURM_PORTABLE) {
     #import "kryon/key_input"
 }
 #import "kryon/pointer_input"
 #import "kryon/input_protocol"
 #import "kryon/joystick";
-DirectionPad :: #import "kryon/direction_pad";
 GameControls :: #import "game2d/controls";
 #if #defined(WURM_CRAZYGAMES) {
-    Carousel :: #import "kryon/carousel";
     PortalEditor :: #import, file "portal_editor.zi";
     PortalShop :: #import, file "portal_shop.zi";
     PortalStore :: #import, file "portal_store.zi";
 }
+Carousel :: #import "kryon/carousel";
 Controls :: #import, file "controls.zi";
-App_ui :: #import "app_ui";
 Progress :: #import, file "progress.zi";
 Appearance :: #import, file "appearance.zi";
 Account :: #import, file "account.zi";
@@ -54,13 +39,10 @@ Version :: #import, file "version.zi";
 Utf8 :: #import "std/utf8";
 #import "entity/dew_model"
 ShopModel :: #import "entity/game_shop";
-FingerSwipe :: #import "mingcute/mingcute_filled_finger_swipe";
 Touch :: #import, file "steering.zi";
 #import "kryon/frame_snapshot"
 HeartIcon :: #import "mingcute/mingcute_filled_heart";
-AppleIcon :: #import "mingcute/mingcute_filled_apple_fruit";
 StarIcon :: #import "mingcute/mingcute_filled_star";
-DewIcon :: #import "mingcute/mingcute_filled_drop";
 LockIcon :: #import "mingcute/mingcute_filled_lock";
 Input :: #import "kryon/input_protocol";
 #if #defined(WURM_PORTABLE) {
@@ -68,7 +50,12 @@ Input :: #import "kryon/input_protocol";
     Audio :: #import "portable_audio";
     #import "kryon/widget_palette"
 } else {
-    Timer :: #import "std/timer_linux";
+    #if TARGET == .ZX {
+        Timer :: #import "kryon/Clock";
+        #import "kryon/frame_motion"
+    } else {
+        Timer :: #import "std/timer_linux";
+    }
     #if #defined(PLATFORM_WEB) {
         Audio :: #import, file "web_audio.zi";
         BrowserStorage :: #import "kryon/bundle_storage_web";
@@ -78,7 +65,14 @@ Input :: #import "kryon/input_protocol";
         Audio :: #import, file "audio.zi";
     }
 }
-#if !#defined(WURM_PORTABLE) {
+MonotonicMilliseconds :: () -> s64 {
+    #if TARGET == .ZX && !#defined(WURM_PORTABLE) {
+        return Timer.Milliseconds()
+    } else {
+        return Timer.MonotonicMilliseconds()
+    }
+}
+#if !#defined(WURM_PORTABLE) && TARGET != .ZX {
     AudioFrame :: #import, file "audio_frame.zi";
     CloseAudio :: () { Audio.Close(); AudioFrame.Close() }
 }
@@ -252,7 +246,6 @@ editor_everything: bool;
 // stage-covers.png holds one 960x320 painting per landscape.
 COVER_HEIGHT :: 320.0;
 editor: EditorState;
-editor_digits: [21]u8;
 brush_digits: [21]u8;
 
 StageName :: (stage: s32) -> string {
@@ -295,17 +288,6 @@ Picture :: (session: Session, key: u64, asset: string, bounds: Rectangle, source
         .tint = cast(u32)0xffffff00 | cast(u32)alpha, .smooth = true, .alt_text = "Worm artwork"}})
 }
 
-TextLine :: (session: Session, key: u64, text: string, bounds: Rectangle, size: s32) {
-    unused TextView.Text(.{.session = session, .props = Text.Props.{.key = key, .bounds = bounds, .text = Locale.Text(text),
-        .size = size, .wrap = Text.Wrap.TextWrapNone}})
-}
-
-CentreText :: (session: Session, key: u64, text: string, bounds: Rectangle, size: s32) {
-    unused TextView.Text(.{.session = session, .props = Text.Props.{.key = key, .bounds = bounds, .text = Locale.Text(text),
-        .size = size, .align = TextAlign.TextAlignCenter}})
-}
-
-
 GamePointer :: (session: Session) -> Input.PointerFrame {
     #if #defined(WURM_PORTABLE) {
         unused session
@@ -329,12 +311,6 @@ NavigateBack :: (now: s64) -> bool {
     if EditorApp() && game.mode == MODE_EDITOR && editor_page == EDITOR_PAGE_HOME { return false }
     HandleInput(Input.KeyEscape, now)
     return true
-}
-GameText :: (session: Session, key: u64, text: string, bounds: Rectangle, size: s32, muted: bool = false,
-             centre: bool = false) {
-    unused TextView.Text(.{.session = session, .props = Text.Props.{.key = key, .bounds = bounds, .text = Locale.Text(text), .size = size,
-        .class_name = ifx muted then 2 else 0, .align = ifx centre then TextAlign.TextAlignCenter else TextAlign.TextAlignStart,
-        .wrap = Text.Wrap.TextWrapNone}})
 }
 
 sound_loaded: bool;
@@ -401,35 +377,6 @@ ToggleSound :: () {
     SaveSound()
 }
 sound_popup: bool;
-sound_percent: [24]u8;
-DrawSoundPopup :: (session: Session, hud: Rectangle, trigger: Rectangle) {
-    if !sound_popup { return }
-    width: float32 = 248.0
-    if width > hud.width - 16.0 { width = hud.width - 16.0 }
-    left := trigger.x + trigger.width - width
-    if left < hud.x + 8.0 { left = hud.x + 8.0 }
-    panel := Rectangle.{left,trigger.y + trigger.height + 8.0,width,140.0}
-    popup := OverlayWidget.Popup(session,OverlayWidget.PopupProps.{.key=24100,.bounds=panel,.keep_bounds=trigger})
-    if popup.closed { sound_popup = false; return }
-    if popup.panel_node < 0 || !TreePushScope(session,popup.panel_node) { return }
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key=24101,.bounds=panel,.fill=Appearance.Surface(),.border=Appearance.Border(),.radius=12.0}})
-    GameText(session,24102,Locale.Text("Sound"),Rectangle.{panel.x+16.0,panel.y+14.0,panel.width-120.0,32.0},16)
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key=24103,.bounds=Rectangle.{panel.x+panel.width-96.0,panel.y+10.0,80.0,40.0},
-        .label=Locale.Text(ifx Audio.muted || Audio.volume == 0 then "Off" else "On"),.selected=!Audio.muted && Audio.volume>0}}) { ToggleSound() }
-    if Audio.CanSetVolume() {
-        text := FormatInteger(cast(s64)Audio.volume,sound_percent[:])
-        result := SliderView.Slider(.{.session = session, .props = Slider.Props.{.key=24104,.id=24104,
-            .bounds=Rectangle.{panel.x+16.0,panel.y+66.0,panel.width-32.0,58.0},
-            .label=Locale.Text("Volume"),.value_text=text,.semantic_label=Locale.Text("Volume"),
-            .value=cast(float32)Audio.volume,.min=0.0,.max=100.0}})
-        if result.changed {
-            Audio.SetVolume(cast(s32)(result.value+0.5))
-            if Audio.volume > 0 && Audio.muted { Audio.ToggleMute() }
-            SaveSound()
-        }
-    }
-    unused End(session)
-}
 dew_text: [32]u8;
 DewText :: () -> string {
     reply := Account.Service("entity.dew", "balance")
@@ -461,7 +408,7 @@ TitleOpenProfile :: () {
 // The balance follows Dew earned or spent elsewhere: asked again whenever
 // the title comes back into view, then twice a minute.
 TitleDewFrame :: () {
-    now := Timer.MonotonicMilliseconds()
+    now := MonotonicMilliseconds()
     if Rewards.SignedIn() && (now >= dew_refresh_at || now - dew_title_seen > 1000) {
         unused Account.Service("entity.dew", "refresh")
         dew_refresh_at = now + 30000
@@ -517,50 +464,11 @@ OpenShop :: () {
 AmountWidth :: (text: string, size: s32) -> float32 {
     return cast(float32)size * 1.3 + 4.0 + cast(float32)text.count * cast(float32)size * 0.62
 }
-Amount :: (session: Session, key: u64, bounds: Rectangle, dew: bool, text: string, size: s32, centre: bool) {
-    icon := cast(float32)size * 1.3
-    x := bounds.x
-    if centre { x += (bounds.width - AmountWidth(text, size)) / 2.0 }
-    top := bounds.y + (bounds.height - icon) / 2.0
-    RewardIcon(session, key, Rectangle.{x, top, icon, icon}, ifx dew then 3 else 2, ifx dew then "Dew" else "Coins")
-    unused TextView.Text(.{.session = session, .props = Text.Props.{.key = key + 1, .bounds = Rectangle.{x + icon + 4.0, bounds.y, bounds.x + bounds.width - x - icon - 4.0, bounds.height},
-        .text = text, .size = size, .vertical_align = TextAlign.TextAlignCenter, .wrap = Text.Wrap.TextWrapNone}})
-}
 // A skin's price as its number beside a coin or a Dew drop.
-SkinPrice :: (session: Session, key: u64, bounds: Rectangle, id: s32, size: s32) {
-    coin_price := Rewards.CoinPrice(id)
-    digits: [32]u8
-    if coin_price > 0 {
-        Amount(session, key, bounds, false, FormatInteger(cast(s64)coin_price, digits[:]), size, true)
-    } else if DewFormat(ShopModel.GameShopPrice(id), DewUnits, digits[:]) {
-        Amount(session, key, bounds, true, TextUntilNul(digits[:]), size, true)
-    }
-}
 // The daily chest floats on the title. While a gift waits it bobs, glows
-// and wears a dot, inviting a visit every day.
-RewardIcon :: (session: Session, key: u64, bounds: Rectangle, cell: s32, label: string) {
-    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = key, .asset_path = ART_REWARD_ICONS, .bounds = bounds,
-        .source = Rectangle.{cast(float32)cell * 256.0, 0.0, 256.0, 256.0},
-        .fit = Image.ImageFit.ImageFitContain, .smooth = true, .alt_text = ifx label.count > 0 then Locale.Text(label) else ""}})
-}
 RewardBob :: () -> float32 {
-    phase := cast(s32)((Timer.MonotonicMilliseconds() / 25) % 80)
+    phase := cast(s32)((MonotonicMilliseconds() / 25) % 80)
     return cast(float32)(ifx phase < 40 then phase else 80 - phase) / 5.0 - 4.0
-}
-PageHeading :: (session: Session, area: Rectangle, title: string) {
-    chapter := StageOf(Progress.unlocked)
-    look := JourneyLookFor(chapter)
-    DrawJourneyPage(session, 280900, area, chapter)
-    heading := Rectangle.{area.x + 8.0, area.y + 8.0, area.width - 16.0, 58.0}
-    DrawCardShadow(session, 280990, heading, 16.0, look)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 28100, .bounds = heading,
-        .fill = Appearance.Surface(), .border = look.detail, .radius = 16.0}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 28103,
-        .bounds = Rectangle.{heading.x, heading.y + 13.0, 5.0, heading.height - 26.0},
-        .fill = look.accent, .radius = 3.0}})
-    GameText(session, 28101, title, Rectangle.{area.x + 108.0, area.y + 20.0, area.width - 124.0, 32.0}, 24)
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 28102, .bounds = Rectangle.{area.x + 12.0, area.y + 12.0, 84.0, 44.0},
-            .label = Locale.Text("Back"), .class_name = 11}}) { unused NavigateBack(Timer.MonotonicMilliseconds()) }
 }
 settings_scroll: s32;
 // Native facts the TSX Settings screen composes.
@@ -589,7 +497,7 @@ ChoosePad :: (pad: bool) { unused Controls.SetPad(pad); PreferencesChanged() }
 SettingsToggleSound :: () { ToggleSound() }
 SettingsOpenAppearance :: () { Account.OpenAppearance() }
 SettingsOpenLocalMultiplayer :: () { OpenLocalSetup() }
-SettingsGoBack :: () { unused NavigateBack(Timer.MonotonicMilliseconds()) }
+SettingsGoBack :: () { unused NavigateBack(MonotonicMilliseconds()) }
 SettingsCoversPath :: () -> string { return ART_STAGE_COVERS }
 SettingsCoverHeight :: () -> float32 { return COVER_HEIGHT }
 SettingsStageName :: (stage: s32) -> string { return StageName(stage) }
@@ -597,7 +505,7 @@ SettingsAppVersion :: () -> string { return Version.AppVersion }
 SettingsKeyboardOnly :: () -> bool { return KeyboardOnly() }
 SettingsWearing :: () -> s32 { return Wardrobe.Wearing() }
 SettingsTextColor :: () -> Color { return Appearance.TextColor() }
-SettingsNow :: () -> float64 { return cast(float64)Timer.MonotonicMilliseconds() / 1000.0 }
+SettingsNow :: () -> float64 { return cast(float64)MonotonicMilliseconds() / 1000.0 }
 
 // Native facts the TSX shop screen composes.
 ShopScrollGet :: () -> s32 { return shop_scroll }
@@ -694,9 +602,6 @@ ShopPurchaseReady :: (id: s32) -> bool {
     return false
 }
 ShopPollReset :: () { Wardrobe.poll_at = 0 }
-DrawSettings :: (session: Session, area: Rectangle) {
-    App_ui.SettingsScreen(session, area)
-}
 
 SkinName :: (id: s32) -> string {
     if id == 1 { return "Mint" }
@@ -791,39 +696,6 @@ JourneyLookFor :: (stage: s32) -> JourneyLook {
         .shadow = Color.{17, 43, 28, 150}}
 }
 
-DrawCardShadow :: (session: Session, key: u64, bounds: Rectangle, radius: float32, look: JourneyLook) {
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key,
-        .bounds = Rectangle.{bounds.x + 3.0, bounds.y + 5.0, bounds.width, bounds.height},
-        .fill = look.shadow, .radius = radius}})
-}
-
-DrawJourneyPage :: (session: Session, key: u64, area: Rectangle, stage: s32) {
-    look := JourneyLookFor(stage)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = area, .fill = look.canvas,
-        .fill_bottom = look.canvas_bottom, .has_fill_bottom = true}})
-    art_height := area.height * 0.43
-    if art_height < 150.0 { art_height = 150.0 }
-    if art_height > 310.0 { art_height = 310.0 }
-    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = key + 1,
-        .bounds = Rectangle.{area.x, area.y, area.width, art_height},
-        .asset_path = ART_STAGE_COVERS,
-        .source = Rectangle.{0.0, cast(float32)stage * COVER_HEIGHT, 960.0, COVER_HEIGHT},
-        .fit = Image.ImageFit.ImageFitCover, .smooth = true, .tint = cast(u32)0xffffffb8,
-        .alt_text = StageName(stage)}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key + 2,
-        .bounds = Rectangle.{area.x, area.y, area.width, art_height + 2.0},
-        .fill = Color.{look.canvas.r, look.canvas.g, look.canvas.b, 16},
-        .fill_bottom = look.canvas, .has_fill_bottom = true}})
-    // Small path stones continue the journey motif below the illustration.
-    for marker: 0..5 {
-        size := 8.0 + cast(float32)(marker % 2) * 3.0
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key + 10 + cast(u64)marker,
-            .bounds = Rectangle.{area.x + area.width * (0.10 + cast(float32)marker * 0.17) - size / 2.0,
-                area.y + area.height - 30.0 - cast(float32)(marker % 2) * 8.0, size, size},
-            .fill = Color.{look.paper_soft.r, look.paper_soft.g, look.paper_soft.b, 72}, .radius = size / 2.0}})
-    }
-}
-
 CharacterPreview :: (session: Session, key: u64, bounds: Rectangle, id: s32) {
     colour := SkinBodyColour(id)
     for segment: 0..2 {
@@ -900,16 +772,19 @@ buy_pack: s32;
 // The bought coins when a pack was asked for; -1 while none is waiting.
 pack_from: s32 = -1;
 pack_grace: s32;
-DrawShop :: (session: Session, area: Rectangle) {
+PortalEdition :: () -> bool {
     #if #defined(WURM_CRAZYGAMES) {
-        DrawPortalShop(session, area); return
+        return true
+    } else {
+        return false
     }
-    App_ui.ShopScreen(session, area)
 }
-#if #defined(WURM_CRAZYGAMES) {
-    portal_confirm: s32 = -1;
-    portal_coin_error: bool;
-    PortalShopMessage :: () -> string {
+
+portal_confirm: s32 = -1;
+portal_coin_error: bool;
+portal_price: [100]u8;
+PortalShopMessage :: () -> string {
+    #if #defined(WURM_CRAZYGAMES) {
         message := PortalShop.Status()
         if message == "loading" { return "Loading shop…" }
         if message == "checking-out" || message == "sdk-busy" { return "Please wait…" }
@@ -922,15 +797,20 @@ DrawShop :: (session: Session, area: Rectangle) {
         if message == "config-invalid" || message == "unavailable" { return "Purchases unavailable here." }
         return "Could not load the shop. Please retry."
     }
-    PortalProduct :: (kind: s32, skin: s32 = 0) -> s32 {
+    return ""
+}
+PortalProduct :: (kind: s32, skin: s32 = 0) -> s32 {
+    #if #defined(WURM_CRAZYGAMES) {
         state := PortalShop.StoreState()
         for i: 0..state.count - 1 {
             if state.products[i].kind == kind && (kind != PortalStore.DURABLE_SKIN || state.products[i].skin_id == skin) { return i }
         }
         return -1
     }
-    portal_price: [100]u8;
-    PortalPrice :: (index: s32) -> string {
+    return -1
+}
+PortalPrice :: (index: s32) -> string {
+    #if #defined(WURM_CRAZYGAMES) {
         state := PortalShop.StoreState()
         if index < 0 || index >= state.count || !state.catalog_ready { return Locale.Text("Unavailable") }
         p := *state.products[index]
@@ -940,242 +820,71 @@ DrawShop :: (session: Session, area: Rectangle) {
         portal_price = p.price_label
         return TextUntilNul(portal_price[:])
     }
-    PortalBuyable :: (index: s32) -> bool {
+    return ""
+}
+PortalBuyable :: (index: s32) -> bool {
+    #if #defined(WURM_CRAZYGAMES) {
         state := PortalShop.StoreState()
         return index >= 0 && index < state.count && PortalShop.CanPurchase() &&
             state.products[index].catalog_match && state.products[index].can_be_bought &&
             (state.products[index].is_free || state.products[index].has_price) &&
             (state.products[index].kind == PortalStore.COIN_CREDIT_PACK || !state.products[index].owned)
     }
-    PortalOffer :: (session: Session, key: u64, bounds: Rectangle, index: s32, mountains: bool) {
-        width := bounds.width
-        if width > 760.0 { width = 760.0 }
-        wide := width >= 560.0
-        art_height := ifx wide then bounds.height else bounds.height - 184.0
-        if art_height > 240.0 { art_height = 240.0 }
-        if art_height < 64.0 { art_height = 64.0 }
-        card := Rectangle.{bounds.x + (bounds.width - width) / 2.0, bounds.y, width,
-            ifx wide then art_height else art_height + 184.0}
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = card, .fill = Appearance.Surface(), .radius = 16.0}})
-        cover := Rectangle.{card.x + 8.0, card.y + 8.0, ifx wide then width * 0.48 - 16.0 else width - 16.0, art_height - 16.0}
-        title := Locale.Text("Mountains")
-        if mountains {
-            unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = key + 1, .asset_path = ART_STAGE_COVERS, .bounds = cover,
-                .source = Rectangle.{0.0, 4.0 * COVER_HEIGHT, 960.0, COVER_HEIGHT},
-                .fit = Image.ImageFit.ImageFitCover, .smooth = true, .radius = 12.0, .alt_text = title}})
-        } else {
-            RewardIcon(session, key + 1, cover, 2, "Coins")
-            digits: [21]u8
-            title = CoinText(cast(s32)PortalShop.StoreState().products[index].pack_coins)
-        }
-        x := ifx wide then card.x + width * 0.48 else card.x + 12.0
-        y := ifx wide then card.y + 8.0 else card.y + art_height + 4.0
-        dw := card.x + width - x - 12.0
-        GameText(session, key + 2, title, Rectangle.{x, y, dw, 28.0}, 22, false, true)
-        PlainText(session, key + 3, PortalPrice(index), Rectangle.{x, y + 36.0, dw, 28.0}, 18)
-        owned := mountains && Wardrobe.MountainsAvailable()
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = key + 4, .bounds = Rectangle.{x, y + 76.0, dw, 44.0},
-                .label = Locale.Text(ifx owned then "Owned" else "Buy"), .disabled = owned || !PortalBuyable(index), .class_name = 10}}) {
-            portal_confirm = index
-        }
-        if owned && ButtonView.Button(.{.session = session, .props = Button.Props.{.key = key + 5, .bounds = Rectangle.{x, y + 128.0, dw, 40.0},
-                .label = Locale.Text("Play"), .class_name = 11}}) { unused PlaySelected(160, Timer.MonotonicMilliseconds()) }
+    return false
+}
+
+PortalShopBusy :: () -> bool {
+    #if #defined(WURM_CRAZYGAMES) {
+        return PortalShop.Busy()
     }
-    DrawPortalShop :: (session: Session, area: Rectangle) {
-        PageHeading(session, area, "Shop")
-        if game.mode != MODE_SHOP { portal_confirm = -1; return }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 45001, .bounds = Rectangle.{area.x + area.width - 144.0, area.y + 12.0, 132.0, 44.0},
-                .label = Locale.Text("Restore purchases"), .disabled = PortalShop.Busy(), .class_name = 11}}) { unused PortalShop.Restore() }
-        digits: [21]u8
-        Amount(session, 45002, Rectangle.{area.x + 20.0, area.y + 72.0, 150.0, 32.0}, false,
-            FormatInteger(cast(s64)Rewards.Coins(), digits[:]), 18, false)
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 45004, .bounds = Rectangle.{area.x + area.width - 120.0, area.y + 68.0, 108.0, 40.0},
-                .label = Locale.Text(ifx !PortalShop.Authenticated() && Portal.AccountAvailable() then "Sign in" else "Refresh"),
-                .disabled = PortalShop.Busy(), .class_name = 11}}) {
-            if !PortalShop.Authenticated() && Portal.AccountAvailable() { Portal.OpenProfile() }
-            else { unused PortalShop.Refresh() }
-        }
-        unused TextView.Text(.{.session = session, .props = Text.Props.{.key = 45005, .bounds = Rectangle.{area.x + 16.0, area.y + 116.0, area.width - 32.0, 40.0},
-            .text = Locale.Text(ifx portal_coin_error then "Could not save. Please retry." else PortalShopMessage()), .size = 14,
-            .align = TextAlign.TextAlignCenter}})
+    return false
+}
+PortalRestoreShop :: () {
+    #if #defined(WURM_CRAZYGAMES) {
+        unused PortalShop.Restore()
+    }
+}
+PortalShopSignIn :: () -> bool {
+    #if #defined(WURM_CRAZYGAMES) {
+        return !PortalShop.Authenticated() && Portal.AccountAvailable()
+    }
+    return false
+}
+PortalRefreshShop :: () {
+    #if #defined(WURM_CRAZYGAMES) {
+        if PortalShopSignIn() { Portal.OpenProfile() }
+        else { unused PortalShop.Refresh() }
+    }
+}
+PortalShopPending :: () -> bool {
+    #if #defined(WURM_CRAZYGAMES) {
+        return PortalShop.Pending()
+    }
+    return false
+}
+PortalConfirmOffer :: (index: s32) { portal_confirm = index }
+PortalClearOffer :: () { portal_confirm = -1 }
+PortalCancelPurchase :: () { PortalClearOffer(); buy_skin = 0; portal_coin_error = false }
+PortalPickShopTab :: (tab: s32) { shop_tab = tab; shop_scroll = 0 }
+PortalPurchase :: (index: s32, coin: bool) {
+    #if #defined(WURM_CRAZYGAMES) {
+        if coin {
+            if Rewards.Buy(buy_skin) { Wardrobe.Select(buy_skin); PreferencesChanged(); buy_skin = 0; portal_coin_error = false }
+            else { portal_coin_error = true }
+        } else { unused PortalShop.Buy(index) }
+    }
+}
+PortalOfferState :: struct { valid: bool; owned: bool; kind: s32; skin: s32; coins: s32 }
+PortalOfferAt :: (index: s32) -> PortalOfferState {
+    #if #defined(WURM_CRAZYGAMES) {
         state := PortalShop.StoreState()
-        // Explicit confirmation is the only path to SDK Buy. Navigation never
-        // cancels a Pay Station, clears its marker, or retries a charge.
-        if portal_confirm >= 0 || buy_skin >= 9 {
-            index := portal_confirm
-            coin := buy_skin >= 9
-            width := area.width - 32.0
-            if width > 420.0 { width = 420.0 }
-            x := area.x + (area.width - width) / 2.0; y := area.y + 164.0
-            name := "Coins"
-            owned := false
-            if coin { name = SkinName(buy_skin); owned = Rewards.Owns(buy_skin) }
-            else if index < state.count {
-                p := *state.products[index]
-                name = ifx p.kind == PortalStore.MOUNTAINS_CHAPTER then "Mountains" else ifx p.kind == PortalStore.DURABLE_SKIN then SkinName(p.skin_id) else "Coins"
-                owned = state.inventory_ready && p.owned && p.kind != PortalStore.COIN_CREDIT_PACK
-            } else { portal_confirm = -1; return }
-            if coin || state.products[index].kind == PortalStore.DURABLE_SKIN {
-                CharacterPreview(session, 45010, Rectangle.{x + width / 2.0 - 48.0, y, 96.0, 50.0}, ifx coin then buy_skin else state.products[index].skin_id)
-            } else { RewardIcon(session, 45010, Rectangle.{x + width / 2.0 - 28.0, y, 56.0, 50.0}, ifx state.products[index].kind == PortalStore.MOUNTAINS_CHAPTER then 4 else 2, "") }
-            GameText(session, 45011, name, Rectangle.{x, y + 54.0, width, 26.0}, 22, false, true)
-            if coin { Amount(session, 45012, Rectangle.{x, y + 86.0, width, 28.0}, false, FormatInteger(cast(s64)Rewards.CoinPrice(buy_skin), digits[:]), 18, true) }
-            else { PlainText(session, 45012, PortalPrice(index), Rectangle.{x, y + 86.0, width, 28.0}, 18) }
-            enabled := ifx coin then !owned && Rewards.Coins() >= Rewards.CoinPrice(buy_skin) else PortalBuyable(index)
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 45014, .bounds = Rectangle.{x, y + 124.0, width, 44.0},
-                    .label = Locale.Text(ifx owned then "Owned" else ifx PortalShop.Pending() then "Please wait…" else "Confirm purchase"),
-                    .disabled = !enabled, .class_name = 10}}) {
-                if coin {
-                    if Rewards.Buy(buy_skin) { Wardrobe.Select(buy_skin); PreferencesChanged(); buy_skin = 0; portal_coin_error = false }
-                    else { portal_coin_error = true }
-                } else { unused PortalShop.Buy(index) }
-            }
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 45015, .bounds = Rectangle.{x, y + 180.0, width, 40.0},
-                    .label = Locale.Text("Back"), .class_name = 11}}) { portal_confirm = -1; buy_skin = 0; portal_coin_error = false }
-            return
-        }
-        tabs: [3]string = .["Skins", "Stages", "Coins"]
-        tw := (area.width - 48.0) / 3.0
-        if tw > 160.0 { tw = 160.0 }
-        left := area.x + (area.width - tw * 3.0 - 16.0) / 2.0
-        for tab: cast(s32)0..2 {
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(45020 + tab), .bounds = Rectangle.{left + cast(float32)tab * (tw + 8.0), area.y + 160.0, tw, 40.0},
-                    .label = Locale.Text(tabs[tab]), .selected = shop_tab == tab, .pill = true, .class_name = 11}}) { shop_tab = tab; shop_scroll = 0 }
-        }
-        bounds := Rectangle.{area.x + 16.0, area.y + 212.0, area.width - 32.0, area.height - 224.0}
-        if shop_tab == SHOP_STAGES { PortalOffer(session, 45100, bounds, PortalProduct(PortalStore.MOUNTAINS_CHAPTER), true); return }
-        if shop_tab == SHOP_COINS {
-            count: s32
-            for i: 0..state.count - 1 { if state.products[i].kind == PortalStore.COIN_CREDIT_PACK { count += 1 } }
-            if count == 0 { GameText(session, 45110, "Purchases unavailable here.", bounds, 18, true, true); return }
-            App_ui.PortalShopCoins(session, bounds)
-            return
-        }
-        App_ui.PortalShopSkins(session, bounds)
-    }
-}
-
-// The existing Mountains entitlement is discoverable before campaign progress.
-DrawMountainsShopOffer :: (session: Session, bounds: Rectangle) {
-    width := bounds.width
-    if width > 760.0 { width = 760.0 }
-    wide := width >= 560.0
-    art_height := ifx wide then bounds.height else bounds.height - 204.0
-    if art_height > 240.0 { art_height = 240.0 }
-    if art_height < 64.0 { art_height = 64.0 }
-    card := Rectangle.{bounds.x + (bounds.width - width) / 2.0, bounds.y, width,
-        ifx wide then art_height else art_height + 204.0}
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 28700, .bounds = card, .fill = Appearance.Surface(), .radius = 16.0}})
-    cover := Rectangle.{card.x + 8.0, card.y + 8.0, ifx wide then width * 0.48 - 16.0 else width - 16.0, art_height - 16.0}
-    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = 28701, .asset_path = ART_STAGE_COVERS, .bounds = cover,
-        .source = Rectangle.{0.0, 4.0 * COVER_HEIGHT, 960.0, COVER_HEIGHT},
-        .fit = Image.ImageFit.ImageFitCover, .smooth = true, .radius = 12.0, .alt_text = Locale.Text("Mountains")}})
-    x := ifx wide then card.x + width * 0.48 else card.x + 12.0
-    y := ifx wide then card.y + 4.0 else card.y + art_height + 4.0
-    detail_width := card.x + width - x - 12.0
-    GameText(session, 28702, "Mountains", Rectangle.{x, y, detail_width, 28.0}, 22, false, true)
-    price: [32]u8
-    unused DewFormat(ShopModel.GameShopPrice(9), DewUnits, price[:])
-    Amount(session, 28703, Rectangle.{x, y + (ifx wide then 28.0 else 32.0), detail_width, 28.0}, true, TextUntilNul(price[:]), 18, true)
-    owned := Wardrobe.MountainsAvailable()
-    if owned { shop_mountains_confirm = false }
-    pending := TextUntilNul(Wardrobe.status[:]) == "pending"
-    signin := Progress.owner[0] == 0 || TextUntilNul(Wardrobe.status[:]) == "signin"
-    label := ifx owned then "Owned" else ifx !shop_mountains_confirm then "Buy" else ifx signin then "Sign in" else ifx pending then "Please wait…" else "Confirm purchase"
-    button_y := y + (ifx wide then 58.0 else 68.0)
-    button_width := ifx wide && shop_mountains_confirm then (detail_width - 8.0) / 2.0 else detail_width
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 28705, .bounds = Rectangle.{x, button_y, button_width, 44.0},
-            .label = Locale.Text(label), .disabled = owned || (pending && !signin), .class_name = 10}}) {
-        if !shop_mountains_confirm { shop_mountains_confirm = true }
-        else if signin { Account.OpenProfile() }
-        else { unused Account.Service("entity.game-shop", ShopModel.GameShopProduct(9)); Wardrobe.poll_at = 0 }
-    }
-    if shop_mountains_confirm {
-        cancel := ifx wide then Rectangle.{x + (detail_width + 8.0) / 2.0, button_y, (detail_width - 8.0) / 2.0, 44.0}
-            else Rectangle.{x, y + 118.0, detail_width, 40.0}
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 28706, .bounds = cancel,
-                .label = Locale.Text("Cancel"), .disabled = pending && !signin, .class_name = 11}}) { shop_mountains_confirm = false }
-        if TextUntilNul(Wardrobe.status[:]) == "failed" || TextUntilNul(Wardrobe.status[:]) == "insufficient" {
-            GameText(session, 28707, "Purchase not confirmed. Check your Dew and retry.", Rectangle.{x, y + (ifx wide then 104.0 else 164.0), detail_width, 24.0}, 12, true, true)
+        if index >= 0 && index < state.count {
+            item := *state.products[index]
+            return .{.valid = true, .owned = state.inventory_ready && item.owned && item.kind != PortalStore.COIN_CREDIT_PACK,
+                .kind = item.kind, .skin = item.skin_id, .coins = cast(s32)item.pack_coins}
         }
     }
-    Wardrobe.poll_at = 0
-}
-
-// Coin packs, bought with Dew. The node's receipts are the coins.
-DrawCoinPacks :: (session: Session, bounds: Rectangle) {
-    wide := bounds.width >= 560.0
-    gap: float32 = 12.0
-    for pack: cast(s32)1..ShopModel.COIN_PACKS {
-        key := cast(u64)(28600 + pack * 20)
-        card := ifx wide then Rectangle.{bounds.x + cast(float32)(pack - 1) * (bounds.width + gap) / 3.0, bounds.y, (bounds.width - gap * 2.0) / 3.0, 232.0}
-            else Rectangle.{bounds.x, bounds.y + cast(float32)(pack - 1) * (104.0 + gap), bounds.width, 104.0}
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = card, .fill = Appearance.Surface(), .radius = 16.0}})
-        // Bigger packs show a bigger pile.
-        icon: float32 = ifx wide then 64.0 + cast(float32)pack * 12.0 else 72.0
-        digits: [21]u8
-        coins := FormatInteger(cast(s64)ShopModel.CoinPackCoins(pack), digits[:])
-        price: [32]u8
-        unused DewFormat(ShopModel.CoinPackPrice(pack), DewUnits, price[:])
-        buy := Rectangle.{}
-        if wide {
-            RewardIcon(session, key + 1, Rectangle.{card.x + (card.width - icon) / 2.0, card.y + 12.0 + (100.0 - icon) / 2.0, icon, icon}, 2, "")
-            Amount(session, key + 2, Rectangle.{card.x + 8.0, card.y + 124.0, card.width - 16.0, 36.0}, false, coins, 22, true)
-            buy = Rectangle.{card.x + 12.0, card.y + 176.0, card.width - 24.0, 44.0}
-        } else {
-            RewardIcon(session, key + 1, Rectangle.{card.x + 12.0, card.y + 16.0, icon, icon}, 2, "")
-            Amount(session, key + 2, Rectangle.{card.x + 96.0, card.y + 34.0, card.width - 220.0, 36.0}, false, coins, 22, false)
-            buy = Rectangle.{card.x + card.width - 112.0, card.y + 30.0, 100.0, 44.0}
-        }
-        // The Dew it costs sits on the button.
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = key + 6, .bounds = buy, .label = TextUntilNul(price[:]), .icon_shape = DewIcon.Shape,
-                .class_name = 11}}) {
-            buy_pack = pack; pack_from = -1
-        }
-    }
-}
-// Confirms a coin pack; the coins arrive with the node's receipt.
-DrawPackConfirm :: (session: Session, area: Rectangle) {
-    pack := buy_pack
-    width := area.width - 32.0
-    if width > 360.0 { width = 360.0 }
-    x := area.x + (area.width - width) / 2.0; y := area.y + 112.0
-    coins := ShopModel.CoinPackCoins(pack)
-    if pack_from >= 0 && Rewards.bought_coins >= pack_from + coins { buy_pack = 0; pack_from = -1; return }
-    RewardIcon(session, 28660, Rectangle.{x + width / 2.0 - 32.0, y, 64.0, 64.0}, 2, "")
-    digits: [21]u8
-    Amount(session, 28661, Rectangle.{x, y + 72.0, width, 32.0}, false, FormatInteger(cast(s64)coins, digits[:]), 22, true)
-    price: [32]u8
-    unused DewFormat(ShopModel.CoinPackPrice(pack), DewUnits, price[:])
-    Amount(session, 28663, Rectangle.{x, y + 108.0, width, 28.0}, true, TextUntilNul(price[:]), 18, true)
-    state := TextUntilNul(Wardrobe.status[:])
-    if pack_grace > 0 { pack_grace -= 1; state = "pending" }
-    if pack_from >= 0 && (state == "failed" || state == "insufficient" || state == "signin") { pack_from = -1 }
-    signin := Progress.owner[0] == 0 || state == "signin"
-    waiting := pack_from >= 0
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 28665, .bounds = Rectangle.{x, y + 150.0, width, 48.0},
-            .label = Locale.Text(ifx signin then "Sign in" else ifx waiting then "Please wait…" else "Confirm purchase"),
-            .disabled = !signin && waiting, .class_name = 10}}) {
-        if signin { Account.OpenProfile() }
-        else {
-            pack_from = Rewards.bought_coins
-            request := ifx pack == 1 then "coins:1" else ifx pack == 2 then "coins:2" else "coins:3"
-            unused Account.Service("entity.game-shop", request)
-            // The wardrobe's status is from before this request until it polls.
-            pack_grace = 3
-        }
-    }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 28666, .bounds = Rectangle.{x, y + 210.0, width, 44.0}, .label = Locale.Text("Cancel"), .class_name = 11}}) {
-        buy_pack = 0; pack_from = -1
-    }
-    if !waiting && state == "insufficient" {
-        GameText(session, 28667, "Not enough Dew.", Rectangle.{x, y + 264.0, width, 24.0}, 13, true, true)
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 28668, .bounds = Rectangle.{x, y + 294.0, width, 44.0}, .label = Locale.Text("Top up Dew"),
-                .icon_shape = DewIcon.Shape, .class_name = 11}}) { buy_pack = 0; shop_tab = SHOP_DEW; Account.ShowDew() }
-    } else if !waiting && state == "failed" {
-        GameText(session, 28667, "Purchase not confirmed. Check your Dew and retry.", Rectangle.{x, y + 264.0, width, 24.0}, 12, true, true)
-    }
-    Wardrobe.poll_at = 0
+    return .{}
 }
 
 ChallengeText :: (kind: s32) -> string {
@@ -1198,7 +907,7 @@ OverlayPrimary :: () -> string {
     return "Try again"
 }
 OverlayPrimaryPress :: () {
-    HandleInput(cast(s32)(ifx game.mode == MODE_PAUSED then Input.KeyEscape else Input.KeyEnter), Timer.MonotonicMilliseconds())
+    HandleInput(cast(s32)(ifx game.mode == MODE_PAUSED then Input.KeyEscape else Input.KeyEnter), MonotonicMilliseconds())
 }
 OverlayScrimCanvas :: (chapter: s32) -> Color {
     look := JourneyLookFor(chapter)
@@ -1296,14 +1005,8 @@ LevelsMountainsBuy :: () { unused Account.Service("entity.game-shop", "wurm.moun
 LevelsPollReset :: () { Wardrobe.poll_at = 0 }
 LookAccent :: (chapter: s32) -> Color { return JourneyLookFor(chapter).accent }
 LookDetail :: (chapter: s32) -> Color { return JourneyLookFor(chapter).detail }
-ShadowForChapter :: (session: Session, key: u64, bounds: Rectangle, radius: float32, chapter: s32) {
-    DrawCardShadow(session, key, bounds, radius, JourneyLookFor(chapter))
-}
-LevelsPreview :: (session: Session, key: u64, bounds: Rectangle, level: s32, portrait: bool) {
-    DrawLevelPreview(session, key, bounds, level, portrait)
-}
 ReadyScrim :: () -> Color { return Color.{0, 0, 0, 64} }
-ReadyStartPress :: () { HandleInput(Input.KeyEnter, Timer.MonotonicMilliseconds()) }
+ReadyStartPress :: () { HandleInput(Input.KeyEnter, MonotonicMilliseconds()) }
 
 // Native facts the TSX editor screens and portal shop compose. The typed
 // Scroll components author the rows; this module keeps the state, the
@@ -1417,17 +1120,6 @@ EditorStageChoose :: (stage: s32) { editor_stage_chosen = stage }
 EditorSelectedBorder :: () -> Color { return ColorFromPacked(Appearance.Palette().selected) }
 EditorPaletteScrollGet :: () -> s32 { return editor.palette_scroll }
 EditorPaletteScrollSet :: (value: s32) { editor.palette_scroll = value }
-EditorPaletteContent :: (session: Session, content: Rectangle, press: bool, pointer_x: float32, pointer_y: float32) {
-    stage_of_level := StageOf(editor.level)
-    tiles := ART_SPRITES
-    cursor := DrawPalettePart(session, 8300, content, 6, "FLOOR", floor_entries[:], tiles, stage_of_level,
-        pointer_x, pointer_y, press)
-    cursor = DrawPalettePart(session, 8400, content, cursor, "OBSTACLES", wall_entries[:], tiles, stage_of_level,
-        pointer_x, pointer_y, press)
-    cursor = DrawPalettePart(session, 8500, content, cursor, "ENEMIES", enemy_entries[:], tiles, stage_of_level,
-        pointer_x, pointer_y, press)
-    unused cursor
-}
 // Portal facts exist in every build; only the CrazyGames store bodies touch
 // the SDK-backed catalogue. Non-store builds keep the callbacks no-ops.
 PortalCoinPackCount :: () -> s32 {
@@ -1451,16 +1143,6 @@ PortalCoinPackStoreIndex :: (slot: s32) -> s32 {
         }
     }
     return -1
-}
-PortalCoinOfferRow :: (session: Session, key: u64, bounds: Rectangle, index: s32) {
-    #if #defined(WURM_CRAZYGAMES) {
-        PortalOffer(session, key, bounds, index, false)
-    } else {
-        unused session
-        unused key
-        unused bounds
-        unused index
-    }
 }
 PortalSkinCount :: () -> s32 { return Rewards.SKIN_COUNT }
 PortalSkinCoin :: (id: s32) -> bool { return Rewards.CoinPrice(id) > 0 }
@@ -1506,16 +1188,6 @@ PortalSkinPress :: (id: s32) {
     }
 }
 
-// Pause, game over and completion use the same roomy card, with full-width
-// touch actions. Short landscape screens use the compact composition.
-Overlay :: (session: Session, area: Rectangle, title: string, message: string, score: s32 = -1) {
-    App_ui.OverlayScreen(session, area, title, message, score)
-}
-
-// Keep the next board readable while its worm and enemies wait for Start.
-DrawLevelReady :: (session: Session, area: Rectangle) {
-    App_ui.LevelReadyScreen(session, area)
-}
 Sprite :: (session: Session, key: u64, stage: Rectangle, position: Point, source: Rectangle,
     sheet: string, size: float32 = 16.0, alpha: u8 = 255) {
     scale := stage.width / (cast(float32)board_columns * 16.0)
@@ -1792,21 +1464,6 @@ DrawBoard :: (session: Session, stage: Rectangle) {
                 Rectangle.{cast(float32)(life / 2) * 16.0, 160.0, 16.0, 16.0}, sprites)
         }
     }
-}
-
-DrawChallengeHud :: (session: Session, stage: Rectangle) {
-    if game.challenge == CHALLENGE_NONE || game.mode == MODE_EDITOR { return }
-    width := stage.width - 16.0
-    if width > 360.0 { width = 360.0 }
-    bounds := Rectangle.{stage.x + (stage.width - width) / 2.0, stage.y + 8.0, width, 36.0}
-    look := JourneyLookFor(StageOf(game.level))
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 12200, .bounds = bounds,
-        .fill = Color.{look.canvas_bottom.r, look.canvas_bottom.g, look.canvas_bottom.b, 225},
-        .border = ifx game.challenge_done then look.detail else look.accent, .radius = 18.0}})
-    SvgIconView.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{bounds.x + 10.0, bounds.y + 8.0, 20.0, 20.0},
-        .shape = ifx game.challenge_done then "S2rr:M5 12L10 17L20 6" else StarIcon.Shape,
-        .color = ifx game.challenge_done then look.detail else Color.{255, 214, 84, 255}}})
-    GameText(session, 12201, ChallengeText(game.challenge), Rectangle.{bounds.x + 38.0, bounds.y + 7.0, bounds.width - 48.0, 22.0}, 12, true)
 }
 
 OpenStages :: () {
@@ -2107,31 +1764,6 @@ DrawBrush :: (session: Session, key: u64, bounds: Rectangle, brush: s32, area: s
     }
 }
 
-// One titled run of palette swatches. Returns the content cursor below it.
-DrawPalettePart :: (session: Session, key: u64, content: Rectangle, cursor: s32, label: string,
-                    entries: []PaletteEntry, tiles: string, area: s32,
-                    pointer_x: float32, pointer_y: float32, pointer_pressed: bool) -> s32 {
-    TextLine(session, key, label, Rectangle.{content.x, content.y + cast(float32)cursor, content.width, 22.0}, 13)
-    count := cast(s32)entries.count
-    for index: 0..count - 1 {
-        column := index % 6
-        row := index / 6
-        bounds := Rectangle.{content.x + cast(float32)(column * 38),
-            content.y + cast(float32)(cursor + 26 + row * 38), 34.0, 34.0}
-        value := entries[index].brush
-        if pointer_pressed && Input.PointInBounds(pointer_x, pointer_y, bounds) { editor.brush = value }
-        selected := editor.brush == value
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key + 10 + cast(u64)index, .bounds = bounds,
-            .fill = ifx selected then Color.{46, 125, 74, 235} else Color.{255, 255, 255, 30}, .radius = 6.0}})
-        DrawBrush(session, key + 80 + cast(u64)index, Rectangle.{bounds.x + 1.0, bounds.y + 1.0, 32.0, 32.0}, value, area, tiles)
-    }
-    rows := (count + 5) / 6
-    return cursor + 26 + rows * 38 + 10
-}
-
-// The editor screen: the level as raw tiles on the left, brush palette and
-// actions on the right. The held left button paints, the right button
-// restores the recovered original tile under it.
 PreviewTileColour :: (stage: s32, tile: s32) -> Color {
     value := tile & 127
     if value >= 40 && value <= 45 { return Color.{244, 178, 63, 255} }
@@ -2210,81 +1842,6 @@ DrawLevelPreview :: (session: Session, key: u64, bounds: Rectangle, level: s32, 
     }
 }
 
-// The level selector, Shovey-style: one card per level with its effective
-// gameplay map, the number as the caption, a green frame on
-// saved edits, the current level filled, one click to edit. Back returns.
-DrawLevelBrowser :: (session: Session, area: Rectangle) {
-    chapter := editor_stage
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8700, .bounds = area, .fill = Appearance.Canvas()}})
-    // The landscape's painting stays faintly behind its levels.
-    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = 8706, .asset_path = ART_STAGE_COVERS, .bounds = area,
-        .source = Rectangle.{0.0, cast(float32)chapter * COVER_HEIGHT, 960.0, COVER_HEIGHT},
-        .fit = Image.ImageFit.ImageFitCover, .smooth = true, .tint = cast(u32)0xffffff38, .alt_text = StageName(chapter)}})
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8703, .bounds = Rectangle.{area.x + 10.0, area.y + 8.0, 88.0, 36.0},
-            .label = Locale.Text("Back"), .tone = ButtonTone.ButtonToneNeutral}}) { EditorOpenStages(); return }
-    previous := EditorStageStep(chapter, -1)
-    following := EditorStageStep(chapter, 1)
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8704, .bounds = Rectangle.{area.x + area.width - 94.0, area.y + 8.0, 38.0, 36.0},
-            .label = Locale.Text("Previous landscape"), .icon_only = true, .icon_shape = "S2rr:M15 6L9 12L15 18",
-            .disabled = previous == chapter}}) { editor_stage = previous; return }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8705, .bounds = Rectangle.{area.x + area.width - 48.0, area.y + 8.0, 38.0, 36.0},
-            .label = Locale.Text("Next landscape"), .icon_only = true, .icon_shape = "S2rr:M9 6L15 12L9 18",
-            .disabled = following == chapter}}) { editor_stage = following; return }
-    CentreText(session, 8701, StageName(chapter),
-        Rectangle.{area.x + 102.0, area.y + 10.0, area.width - 204.0, 28.0}, 18)
-    first := StageFirst(chapter)
-    count := StageLevels(chapter)
-    // Cards keep the size of a full landscape; only the open levels show.
-    open := EditorOpenLevels(chapter)
-    columns: s32 = 8
-    for candidate: 4..11 {
-        rows := (count + candidate - 1) / candidate
-        item_width := (area.width - 16.0 - cast(float32)(candidate - 1) * 8.0) / cast(float32)candidate
-        total := cast(float32)rows * (item_width * 0.75 + 30.0) + cast(float32)(rows - 1) * 8.0 + 56.0
-        if total <= area.height { columns = cast(s32)candidate; break }
-    }
-    item_width := (area.width - 16.0 - cast(float32)(columns - 1) * 8.0) / cast(float32)columns
-    item_height := item_width * 0.75 + 30.0
-    pointer := GamePointer(session)
-    for index: 0..open - 1 {
-        column := index % columns
-        row := index / columns
-        bounds := Rectangle.{area.x + 8.0 + cast(float32)column * (item_width + 8.0),
-            area.y + 56.0 + cast(float32)row * (item_height + 8.0), item_width, item_height}
-        level := first + cast(s32)index
-        current := editor_board_open && level == editor.level
-        edited := Custom.HasCustomLevel(level,editor.turned)
-        if pointer.pressed && Input.PointInBounds(pointer.x, pointer.y, bounds) {
-            EditorSave()
-            editor.browsing = false
-            if editor_pick == EDITOR_PICK_TEMPLATE { EditorNewOwn(StageOf(level), level) }
-            else { OpenEditor(level) }
-            return
-        }
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8710 + cast(u64)index, .bounds = bounds,
-            .fill = ifx current then Color.{207, 225, 175, 255} else Appearance.Surface(),
-            .border = ifx edited then Color.{120, 220, 150, 255} else Color.{240, 242, 232, 90},
-            .radius = 10.0}})
-        // The picture is the effective board, including a personal override.
-        thumb := Rectangle.{bounds.x + 6.0, bounds.y + 6.0, bounds.width - 12.0, (bounds.width - 12.0) * 0.75}
-        DrawLevelPreview(session,52000000 + cast(u64)level * 2048,thumb,level,editor.turned)
-        number := FormatInteger(cast(s64)(index + 1), editor_digits[:])
-        CentreText(session, 8760 + cast(u64)index, number,
-            Rectangle.{bounds.x, bounds.y + bounds.height - 26.0, bounds.width, 22.0}, 15)
-        if edited {
-            unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8850 + cast(u64)index,
-                .bounds = Rectangle.{bounds.x + bounds.width - 14.0, bounds.y + 6.0, 8.0, 8.0},
-                .fill = Color.{120, 220, 150, 255}, .radius = 4.0}})
-        }
-    }
-    if open < count {
-        rows := (open + columns - 1) / columns
-        GameText(session, 8707, "Finish levels to unlock more",
-            Rectangle.{area.x + 16.0, area.y + 64.0 + cast(float32)rows * (item_height + 8.0), area.width - 32.0, 24.0}, 15, true, true)
-    }
-}
-
-
 // Own levels. New levels join the open collection; the first one is made
 // for you and, like every collection, stays private until you share it.
 own_open: bool;
@@ -2322,15 +1879,21 @@ NameFieldSet :: (field: *NameField, text: string) {
     field.anchor = length
     field.scroll_x = 0
 }
-// Draws a name field and applies its edit; true when Enter committed it.
-DrawNameField :: (session: Session, field: *NameField, key: u64, bounds: Rectangle, label: string, max_bytes: s32) -> bool {
+#if !#defined(WURM_PORTABLE) {
+    field_typed: [256]u8;
+    NativeFieldInput :: (session: Session, key: s32) -> TextField.Input {
+        return TextFieldInputFor(key, TreeInput.KeyboardModifiers(session), TypedTextTake(session, field_typed[:]))
+    }
+}
+
+// Binds the field's own byte buffer for the TSX widget.
+BeginNameField :: (session: Session, field: *NameField) -> TextField.Input {
     input: TextField.Input
-    typed: [256]u8
     if field.focused {
         #if #defined(WURM_PORTABLE) {
             input = AppFieldInputHost()
         } else {
-            input = TextFieldInputFor(editor_field_key, TreeInput.KeyboardModifiers(session), TypedTextTake(session, typed[:]))
+            input = NativeFieldInput(session, editor_field_key)
         }
     }
     // The public controlled widget applies accepted edits straight into the
@@ -2343,19 +1906,18 @@ DrawNameField :: (session: Session, field: *NameField, key: u64, bounds: Rectang
         display_length = cast(s32)copied.count
     }
     if field.state.bytes.count == 0 { field.state.bytes = field.bytes[:] }
-    raw_length := field.length
     field.state.length = display_length
-    edited := TextFieldView.TextField(.{.session = session, .props = TextField.Props.{.key = key, .bounds = bounds,
-        .label = label, .placeholder = label, .focus_id = cast(s32)key,
-        .max_bytes = max_bytes, .max_codepoints = max_bytes, .input = input}, .state = *field.state})
+    return input
+}
+
+EndNameField :: (field: *NameField, raw_length: s32, changed: bool) {
     // Without an accepted edit the raw value keeps its exact legacy length;
     // with one, the binding already published the replacement into bytes.
-    if !edited.changed { field.length = raw_length }
+    if !changed { field.length = raw_length }
     // The binding owned the bytes only for this draw; release the view so the
     // struct keeps no buffer reference across moves or copies.
     empty: []u8
     field.state.bytes = empty
-    return edited.committed
 }
 
 EditorCollectionOpened :: () {
@@ -2486,219 +2048,7 @@ EditorChangeAt :: (index: s32, portrait: *bool) -> s32 {
     return -1
 }
 editor_label: [160]u8;
-// A player's own words, shown as written rather than translated.
-PlainText :: (session: Session, key: u64, text: string, bounds: Rectangle, size: s32) {
-    unused TextView.Text(.{.session = session, .props = Text.Props.{.key = key, .bounds = bounds, .text = text, .size = size,
-        .wrap = Text.Wrap.TextWrapNone}})
-}
-
-// The editor's own title, like the game's: its painting, a heading, and the
-// way on to the landscapes or back to the last board.
 editor_continue: [64]u8;
-DrawEditorHome :: (session: Session, area: Rectangle, now: s64) {
-    portrait := area.height > area.width
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40000, .bounds = area, .fill = Color.{34, 66, 39, 255}}})
-    // Wide windows crop the lower grass, keeping the Apfelwurm Editor title.
-    source: Rectangle
-    if !portrait && area.width > area.height * 1.5 {
-        art_width: float32 = ifx ART_EDITOR_TITLE[ART_EDITOR_TITLE.count - 10:] == "-small.png" then 768.0 else 1536.0
-        source = Rectangle.{0.0, 0.0, art_width, art_width * area.height / area.width}
-    }
-    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = 40001, .asset_path = ifx portrait then ART_EDITOR_TITLE_PORTRAIT else ART_EDITOR_TITLE,
-        .bounds = area, .source = source, .fit = Image.ImageFit.ImageFitCover, .smooth = true,
-        .alt_text = "Apfelwurm Editor: the little worm laying out a hedge maze on a meadow workbench"}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40002, .bounds = area, .fill = Appearance.ArtworkShade()}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40003,
-        .bounds = Rectangle.{area.x, area.y + area.height - 380.0, area.width, 380.0},
-        .fill = Color.{20, 47, 22, 0}, .fill_bottom = Color.{20, 47, 22, 200}, .has_fill_bottom = true}})
-    if !EditorApp() && ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40004, .bounds = Rectangle.{area.x + 12.0, area.y + 12.0, 84.0, 44.0},
-            .label = Locale.Text("Back"), .class_name = 11}}) { OpenStages(); return }
-    // Installed legacy addons retain their own campaign records. The shared
-    // Apps host opens the verified addon without moving or merging save data.
-    #if #defined(WURM_PORTABLE) {
-        if !EditorApp() && Controls.HostSupports("app-navigation") {
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40018,
-                    .bounds = Rectangle.{area.x + area.width - 204.0, area.y + 12.0, 192.0, 44.0},
-                    .label = "Apfelwurm Editor", .class_name = 11}}) {
-                EditorSave()
-                if !editor.save_failed {
-                    unused Timer.Service("apps.navigation", "xyz.waozi.wurm-editor")
-                }
-                return
-            }
-        }
-    }
-    width := area.width - 48.0
-    if width > 300.0 { width = 300.0 }
-    left := area.x + (area.width - width) / 2.0
-    // The column grows upwards from the bottom: My levels, From a level,
-    // New level, then Continue when a board is open.
-    y := area.y + area.height - 84.0
-    changes := ifx editor_everything then 0 else EditorChangeCount()
-    if changes > 0 {
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40014, .bounds = Rectangle.{left, y + 26.0, width, 40.0},
-                .label = Locale.Text("Campaign changes"), .tone = ButtonTone.ButtonToneNeutral,
-                .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) {
-            changes_armed = -1; editor_page = EDITOR_PAGE_CHANGES; return
-        }
-        y -= 52.0
-    }
-    if editor_everything {
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40015, .bounds = Rectangle.{left, y, width, 52.0},
-                .label = Locale.Text("Edit campaign"), .class_name = 13, .pill = true,
-                .tone = ButtonTone.ButtonToneNeutral}}) { EditorPick(EDITOR_PICK_CAMPAIGN); return }
-        y -= 64.0
-    }
-    community_available := true
-    #if #defined(WURM_CRAZYGAMES) {
-        community_available = Account.SharingAvailable()
-    }
-    half := ifx community_available then (width - 10.0) / 2.0 else width
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40013, .bounds = Rectangle.{left, y, half, 52.0},
-            .label = Locale.Text("My levels"), .class_name = 13, .pill = true,
-            .tone = ButtonTone.ButtonToneNeutral}}) { EditorOpenMine(); return }
-    if community_available && ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40017, .bounds = Rectangle.{left + half + 10.0, y, half, 52.0},
-            .label = Locale.Text("Community"), .class_name = 13, .pill = true,
-            .tone = ButtonTone.ButtonToneNeutral}}) { EditorOpenCommunity(now); return }
-    y -= 64.0
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40012, .bounds = Rectangle.{left, y, width, 52.0},
-            .label = Locale.Text("From a level"), .class_name = 13, .pill = true,
-            .tone = ButtonTone.ButtonToneNeutral}}) { EditorPick(EDITOR_PICK_TEMPLATE); return }
-    y -= 72.0
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40011, .bounds = Rectangle.{left, y, width, 60.0},
-            .label = Locale.Text("New level"), .class_name = 13, .pill = true,
-            .size = ControlSize.ControlSizeLarge, .tone = ButtonTone.ButtonToneSuccess,
-            .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { EditorPick(EDITOR_PICK_BLANK); return }
-    y -= 72.0
-    resumable := editor_board_open && (ifx editor.own then editor.own_index < Own.own_level_count else EditorLevelOpen(editor.level))
-    if resumable {
-        at := CopyInto(editor_continue[:], 0, Locale.Text("Continue editing"))
-        at = CopyInto(editor_continue[:], at, " · ")
-        if editor.own {
-            at = CopyInto(editor_continue[:], at, TextUntilNul(Own.own_levels[editor.own_index].name[:]))
-        } else {
-            digits: [21]u8
-            at = CopyInto(editor_continue[:], at, FormatInteger(cast(s64)(editor.level + 1), digits[:]))
-        }
-        editor_continue[at] = 0
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40010, .bounds = Rectangle.{left, y, width, 60.0},
-                .label = TextUntilNul(editor_continue[:]), .class_name = 13, .pill = true,
-                .size = ControlSize.ControlSizeLarge, .tone = ButtonTone.ButtonToneNeutral,
-                .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { EditorResume(); return }
-    }
-    if editor_notice != "" {
-        GameText(session, 40016, editor_notice, Rectangle.{area.x + 16.0, y - 36.0, area.width - 32.0, 24.0}, 15, false, true)
-    }
-}
-
-// Your collections, or the open one: its name, its levels and the ways to
-// add more. Every collection is private: only you see it.
-DrawEditorMine :: (session: Session, area: Rectangle, now: s64) {
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40400, .bounds = area, .fill = Appearance.Canvas()}})
-    furthest := EditorFurthestStage()
-    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = 40401, .asset_path = ART_STAGE_COVERS, .bounds = area,
-        .source = Rectangle.{0.0, cast(float32)furthest * COVER_HEIGHT, 960.0, COVER_HEIGHT},
-        .fit = Image.ImageFit.ImageFitCover, .smooth = true, .tint = cast(u32)0xffffff30, .alt_text = StageName(furthest)}})
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40402, .bounds = Rectangle.{area.x + 12.0, area.y + 10.0, 84.0, 40.0},
-            .label = Locale.Text("Back"), .tone = ButtonTone.ButtonToneNeutral}}) {
-        mine_name.focused = false
-        editor_page = EDITOR_PAGE_HOME
-        return
-    }
-    content_width := area.width - 24.0
-    if content_width > 640.0 { content_width = 640.0 }
-    left := area.x + (area.width - content_width) / 2.0
-    if mine_list || !own_open {
-        CentreText(session, 40403, "My levels", Rectangle.{area.x + 104.0, area.y + 14.0, area.width - 208.0, 30.0}, 22)
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40404, .bounds = Rectangle.{left, area.y + 62.0, content_width, 48.0},
-                .label = Locale.Text("New collection"), .pill = true, .tone = ButtonTone.ButtonToneSuccess,
-                .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) {
-            if EditorNewCollection() { mine_name.focused = true }
-            return
-        }
-        list := Rectangle.{left, area.y + 122.0, content_width, area.height - 134.0}
-        if Own.own_collection_count == 0 {
-            GameText(session, 40405, "No levels yet. Start one with New level.", list, 15, true, true)
-            return
-        }
-        mine_chosen = -1
-        App_ui.EditorMineCollections(session, list)
-        chosen := mine_chosen
-        if chosen >= 0 && Own.OwnOpen(TextUntilNul(Own.own_collections[chosen].record[:])) { EditorCollectionOpened() }
-        return
-    }
-    // The open collection: rename it in place, then its levels.
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40407, .bounds = Rectangle.{area.x + area.width - 168.0, area.y + 10.0, 156.0, 40.0},
-            .label = Locale.Text("All collections"), .tone = ButtonTone.ButtonToneNeutral}}) {
-        mine_name.focused = false
-        unused Own.OwnRefresh()
-        mine_list = true
-        mine_scroll = 0
-        return
-    }
-    was_focused := mine_name.focused
-    committed := DrawNameField(session, *mine_name, 40408, Rectangle.{left, area.y + 60.0, content_width, 52.0},
-        Locale.Text("Collection name"), 60)
-    if (committed || (was_focused && !mine_name.focused)) && mine_name.length > 0 {
-        mine_name.focused = false
-        Own.OwnRename(TextView(mine_name.bytes[0:mine_name.length]))
-        if !Own.OwnSave() { editor_notice = "Your levels could not be saved." }
-    }
-    GameText(session, 40409, VisibilityLine(Own.own_visibility), Rectangle.{left + 4.0, area.y + 118.0, content_width - 120.0, 22.0}, 14, true)
-    if Account.SharingAvailable() && Own.own_level_count > 0 &&
-    ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40420, .bounds = Rectangle.{left + content_width - 104.0, area.y + 112.0, 104.0, 34.0},
-            .label = Locale.Text("Share"), .tone = ButtonTone.ButtonToneNeutral,
-            .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) {
-        mine_name.focused = false
-        share_choice = Own.own_visibility
-        share_notice = ""
-        editor_page = EDITOR_PAGE_SHARE
-        return
-    }
-    buttons_y := area.y + area.height - 60.0
-    half := (content_width - 12.0) / 2.0
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40480, .bounds = Rectangle.{left, buttons_y, half, 48.0},
-            .label = Locale.Text("New level"), .pill = true, .tone = ButtonTone.ButtonToneSuccess,
-            .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { EditorPick(EDITOR_PICK_BLANK); return }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40481, .bounds = Rectangle.{left + half + 12.0, buttons_y, half, 48.0},
-            .label = Locale.Text("From a level"), .pill = true, .tone = ButtonTone.ButtonToneNeutral}}) {
-        EditorPick(EDITOR_PICK_TEMPLATE); return
-    }
-    list := Rectangle.{left, area.y + 148.0, content_width, buttons_y - area.y - 160.0}
-    mine_action = 0
-    mine_target = -1
-    App_ui.EditorMineLevels(session, list)
-    action := mine_action
-    target := mine_target
-    if action == 1 { EditorOpenOwn(target) }
-    else if action == 2 { EditorOpenOwn(target); EditorPlaytest(now) }
-    else if action == 3 || action == 4 {
-        mine_armed = -1
-        if Own.OwnMove(target, ifx action == 3 then -1 else 1) {
-            if editor.own && editor.own_index == target { editor.own_index += ifx action == 3 then -1 else 1 }
-            else if editor.own && editor.own_index == target + (ifx action == 3 then -1 else 1) { editor.own_index = target }
-            if !Own.OwnSave() { editor_notice = "Your levels could not be saved." }
-        }
-    } else if action == 5 {
-        if mine_armed != target { mine_armed = target; return }
-        mine_armed = -1
-        Own.OwnRemove(target)
-        if editor.own {
-            if editor.own_index == target { editor_board_open = false; editor.own = false }
-            else if editor.own_index > target { editor.own_index -= 1 }
-        }
-        if !Own.OwnSave() { editor_notice = "Your levels could not be saved." }
-    } else if action == 6 {
-        if mine_armed != -2 { mine_armed = -2; return }
-        mine_armed = -1
-        if Own.OwnDelete() {
-            own_open = false
-            if editor.own { editor_board_open = false; editor.own = false }
-            unused Own.OwnRefresh()
-            mine_list = true
-        } else { editor_notice = "Your levels could not be saved." }
-    }
-}
 
 // Sharing uses the same publications service and permissions as Shovey:
 // Private (the default), Friends or Everyone.
@@ -2757,61 +2107,7 @@ EditorSharePump :: (now: s64) {
     }
 }
 
-// Who may see the open collection, and publishing it for them.
-DrawEditorShare :: (session: Session, area: Rectangle, now: s64) {
-    EditorSharePump(now)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 43000, .bounds = area, .fill = Appearance.Canvas()}})
-    waiting := Sharing.share_kind != Sharing.SHARE_IDLE
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 43001, .bounds = Rectangle.{area.x + 12.0, area.y + 10.0, 84.0, 40.0},
-            .label = Locale.Text("Back"), .tone = ButtonTone.ButtonToneNeutral}}) {
-        editor_page = EDITOR_PAGE_MINE
-        return
-    }
-    CentreText(session, 43002, "Share collection", Rectangle.{area.x + 104.0, area.y + 14.0, area.width - 208.0, 30.0}, 22)
-    width := area.width - 24.0
-    if width > 520.0 { width = 520.0 }
-    left := area.x + (area.width - width) / 2.0
-    PlainText(session, 43003, TextUntilNul(Own.own_title[:]), Rectangle.{left, area.y + 66.0, width, 28.0}, 20)
-    GameText(session, 43004, VisibilityLine(Own.own_visibility), Rectangle.{left, area.y + 98.0, width, 22.0}, 14, true)
-    // Private, Friends, Everyone.
-    labels: [3]string = .["Only you", "Friends", "Everyone"]
-    values: [3]s32 = .[Collections.COLLECTION_PRIVATE, Collections.COLLECTION_FRIENDS, Collections.COLLECTION_PUBLIC]
-    third := (width - 20.0) / 3.0
-    for index: 0..2 {
-        chosen := share_choice == values[index]
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(43010 + index),
-                .bounds = Rectangle.{left + cast(float32)index * (third + 10.0), area.y + 140.0, third, 48.0},
-                .label = Locale.Text(labels[index]), .pill = true, .disabled = waiting,
-                .tone = ifx chosen then ButtonTone.ButtonToneSuccess else ButtonTone.ButtonToneNeutral,
-                .emphasis = ifx chosen then ButtonEmphasis.ButtonEmphasisFilled else ButtonEmphasis.ButtonEmphasisSoft}}) {
-            share_choice = values[index]
-            share_notice = ""
-        }
-    }
-    published := TextUntilNul(Own.own_publication[:]) != ""
-    action := ""
-    if share_choice == Collections.COLLECTION_PRIVATE {
-        if published { action = "Stop sharing" }
-    } else {
-        action = ifx published then "Update share" else "Share now"
-    }
-    if action != "" && ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 43020, .bounds = Rectangle.{left, area.y + 206.0, width, 52.0},
-            .label = Locale.Text(action), .pill = true, .disabled = waiting,
-            .size = ControlSize.ControlSizeLarge, .tone = ButtonTone.ButtonToneSuccess,
-            .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) {
-        if share_choice == Collections.COLLECTION_PRIVATE {
-            EditorShareStarted(Sharing.ShareUnpublish(), "Sharing…", now)
-        } else {
-            title: [160]u8
-            title[CopyInto(title[:], 0, TextUntilNul(Own.own_title[:]))] = 0
-            EditorShareStarted(Sharing.SharePublish(TextUntilNul(title[:]), share_choice), "Sharing…", now)
-        }
-    }
-    if share_notice != "" {
-        GameText(session, 43021, share_notice, Rectangle.{left, area.y + 272.0, width, 24.0}, 15, true, true)
-    }
-}
-
+// Collections other players shared: newest first, or one player's by name.
 EditorOpenCommunity :: (now: s64) {
     editor_notice = ""
     community_scroll = 0
@@ -2820,252 +2116,6 @@ EditorOpenCommunity :: (now: s64) {
     if Sharing.share_kind == Sharing.SHARE_IDLE {
         EditorShareStarted(Sharing.ShareFind(TextView(community_query.bytes[0:community_query.length])), "Searching…", now)
     }
-}
-
-// Collections other players shared: newest first, or one player's by name.
-// Adding one makes a private copy in My levels.
-DrawEditorCommunity :: (session: Session, area: Rectangle, now: s64) {
-    EditorSharePump(now)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 43100, .bounds = area, .fill = Appearance.Canvas()}})
-    waiting := Sharing.share_kind != Sharing.SHARE_IDLE
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 43101, .bounds = Rectangle.{area.x + 12.0, area.y + 10.0, 84.0, 40.0},
-            .label = Locale.Text("Back"), .tone = ButtonTone.ButtonToneNeutral}}) {
-        community_query.focused = false
-        editor_page = EDITOR_PAGE_HOME
-        return
-    }
-    CentreText(session, 43102, "Community", Rectangle.{area.x + 104.0, area.y + 14.0, area.width - 208.0, 30.0}, 22)
-    width := area.width - 24.0
-    if width > 640.0 { width = 640.0 }
-    left := area.x + (area.width - width) / 2.0
-    committed := DrawNameField(session, *community_query, 43103, Rectangle.{left, area.y + 60.0, width - 120.0, 52.0},
-        Locale.Text("Player name"), 40)
-    search := ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 43104, .bounds = Rectangle.{left + width - 110.0, area.y + 62.0, 110.0, 48.0},
-            .label = Locale.Text("Search"), .pill = true, .disabled = waiting || !Account.SharingAvailable(),
-            .tone = ButtonTone.ButtonToneSuccess, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}})
-    if (committed || search) && !waiting && Account.SharingAvailable() {
-        community_query.focused = false
-        community_scroll = 0
-        EditorShareStarted(Sharing.ShareFind(TextView(community_query.bytes[0:community_query.length])), "Searching…", now)
-    }
-    top := area.y + 124.0
-    if share_notice != "" {
-        GameText(session, 43105, share_notice, Rectangle.{left, top, width, 24.0}, 15, true, true)
-        top += 32.0
-    }
-    if waiting { return }
-    list := Rectangle.{left, top, width, area.y + area.height - top - 12.0}
-    count := Sharing.share_result_count
-    if count <= 0 { return }
-    community_chosen = -1
-    App_ui.EditorCommunityList(session, list)
-    chosen := community_chosen
-    if chosen >= 0 { EditorShareStarted(Sharing.ShareFetch(chosen), "Adding…", now) }
-}
-
-// The campaign levels you changed before own levels existed. They still
-// play as you made them; Reset brings back the published level.
-DrawEditorChanges :: (session: Session, area: Rectangle) {
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40700, .bounds = area, .fill = Appearance.Canvas()}})
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40701, .bounds = Rectangle.{area.x + 12.0, area.y + 10.0, 84.0, 40.0},
-            .label = Locale.Text("Back"), .tone = ButtonTone.ButtonToneNeutral}}) { editor_page = EDITOR_PAGE_HOME; return }
-    CentreText(session, 40702, "Campaign changes", Rectangle.{area.x + 104.0, area.y + 14.0, area.width - 208.0, 30.0}, 22)
-    content_width := area.width - 24.0
-    if content_width > 640.0 { content_width = 640.0 }
-    left := area.x + (area.width - content_width) / 2.0
-    GameText(session, 40703, "These levels play as you changed them. Reset one to play the original again.",
-        Rectangle.{left, area.y + 58.0, content_width, 40.0}, 14, true)
-    count := EditorChangeCount()
-    list := Rectangle.{left, area.y + 104.0, content_width, area.height - 116.0}
-    changes_reset = -1
-    App_ui.EditorChangesList(session, list)
-    reset := changes_reset
-    if reset >= 0 {
-        portrait: bool
-        level := EditorChangeAt(reset, *portrait)
-        unused Custom.ClearCustomLevel(level, portrait)
-        changes_armed = -1
-        if EditorChangeCount() == 0 { editor_page = EDITOR_PAGE_HOME }
-    }
-}
-
-// One card for each landscape reached, its painting on top. The page itself
-// shows the furthest landscape's painting, so it changes with the journey.
-DrawEditorStages :: (session: Session, area: Rectangle) {
-    furthest := EditorFurthestStage()
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40100, .bounds = area, .fill = Color.{34, 66, 39, 255}}})
-    unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = 40101, .asset_path = ART_STAGE_COVERS, .bounds = area,
-        .source = Rectangle.{0.0, cast(float32)furthest * COVER_HEIGHT, 960.0, COVER_HEIGHT},
-        .fit = Image.ImageFit.ImageFitCover, .smooth = true, .alt_text = StageName(furthest)}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40102, .bounds = area, .fill = Appearance.ArtworkShade()}})
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 40103, .bounds = Rectangle.{area.x + 12.0, area.y + 12.0, 84.0, 44.0},
-            .label = Locale.Text("Back"), .class_name = 11}}) { editor_page = EDITOR_PAGE_HOME; return }
-    title := Rectangle.{area.x + 108.0, area.y + 14.0, area.width - 216.0, 40.0}
-    surface := Appearance.Surface()
-    surface.a = 225
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 40104, .bounds = title, .fill = surface, .radius = 14.0}})
-    CentreText(session, 40105, ifx editor_pick == EDITOR_PICK_BLANK then "New level" else ifx editor_pick == EDITOR_PICK_TEMPLATE then "From a level" else "Choose landscape",
-        Rectangle.{title.x + 8.0, title.y + 6.0, title.width - 16.0, 28.0}, 20)
-    grid := Rectangle.{area.x + 12.0, area.y + 68.0, area.width - 24.0, area.height - 80.0}
-    editor_stage_chosen = -1
-    App_ui.EditorStagesGrid(session, grid)
-    chosen := editor_stage_chosen
-    if chosen >= 0 && editor_pick == EDITOR_PICK_BLANK { EditorNewOwn(chosen, -1) }
-    else if chosen >= 0 { EditorOpenStage(chosen) }
-}
-
-DrawEditor :: (session: Session, area: Rectangle, now: s64) {
-    if editor_page == EDITOR_PAGE_HOME { DrawEditorHome(session, area, now); return }
-    if editor_page == EDITOR_PAGE_STAGES { DrawEditorStages(session, area); return }
-    if editor_page == EDITOR_PAGE_MINE { DrawEditorMine(session, area, now); return }
-    if editor_page == EDITOR_PAGE_CHANGES { DrawEditorChanges(session, area); return }
-    if editor_page == EDITOR_PAGE_SHARE { DrawEditorShare(session, area, now); return }
-    if editor_page == EDITOR_PAGE_COMMUNITY { DrawEditorCommunity(session, area, now); return }
-    if editor.browsing { DrawLevelBrowser(session, area); return }
-    stage_of_level := StageOf(editor.level)
-    tiles := ART_SPRITES
-    panel := Rectangle.{area.x + area.width - EDITOR_PANEL_WIDTH, area.y, EDITOR_PANEL_WIDTH, area.height}
-    canvas := Rectangle.{area.x, area.y, area.width - EDITOR_PANEL_WIDTH, area.height}
-    // The board keeps whatever orientation EditorLoad or EditorTurn last set.
-    stage := BoardIn(canvas)
-    editor_look := JourneyLookFor(stage_of_level)
-    DrawBoardFrame(session, stage, stage_of_level)
-
-    pointer := GamePointer(session)
-    secondary := GameSecondaryPointer(session)
-    stroke := EditorInput.StrokeUpdate(*editor.stroke,pointer,secondary,stage)
-    scale := stage.width / (cast(float32)board_columns * 16.0)
-    if stroke != 0 {
-        cell_x := cast(s32)((pointer.x - stage.x) / (16.0 * scale))
-        cell_y := cast(s32)((pointer.y - stage.y) / (16.0 * scale))
-        if Inside(cell_x, cell_y) {
-            at := Index(cell_x, cell_y)
-            if (stroke & 1) != 0 {
-                if editor.brush == BRUSH_SMART_WALL {
-                    ApplyWallBrush(editor.board[:], cell_x, cell_y)
-                    editor.dirty = true
-                } else if editor.board[at] != cast(u8)editor.brush {
-                    ApplyFloorBrush(editor.board[:], cell_x, cell_y, cast(u8)editor.brush)
-                    editor.dirty = true
-                }
-            }
-            if (stroke & 2) != 0 {
-                if editor.objects[at] != 0 {
-                    editor.objects[at] = 0
-                    editor.dirty = true
-                } else {
-                    default_board: [CELLS]u8
-                    Custom.DefaultBoard(editor.level,default_board[:],editor.turned)
-                    original := default_board[at]
-                    if editor.board[at] != original {
-                        editor.board[at] = original
-                        editor.dirty = true
-                    }
-                }
-            }
-        }
-    }
-
-    DrawLandscape(session, 5000, stage, editor.board[:], board_columns, board_rows, stage_of_level, false)
-    for y: 0..board_rows - 1 {
-        for x: 0..board_columns - 1 {
-            at := Index(x, y)
-            kind := cast(s32)(editor.board[at] & 127) - 39
-            if kind >= 1 && kind <= 6 {
-                Sprite(session, 6200 + cast(u64)at, stage, Point.{cast(s32)x * 16 + 8, cast(s32)y * 16 + 8},
-                    Rectangle.{cast(float32)(kind - 1) * 16.0, 32.0, 16.0, 16.0}, tiles)
-            }
-        }
-    }
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8190, .bounds = stage,
-        .border = editor_look.paper, .radius = 2.0}})
-    // The fixed entrance and exit the game carves at runtime, marked so a
-    // level is never drawn without its way in and out. These keys sit below
-    // the canvas tile range, which starts at 5000.
-    gate_x := stage.x + cast(float32)(board_columns / 2 - 1) * 16.0 * scale
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 4998, .bounds = Rectangle.{gate_x,
-        stage.y + cast(float32)(board_rows - 1) * 16.0 * scale, 48.0 * scale, 16.0 * scale},
-        .fill = Color.{90, 220, 120, 70}}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 4999, .bounds = Rectangle.{gate_x,
-        stage.y, 48.0 * scale, 16.0 * scale}, .fill = Color.{240, 90, 90, 70}}})
-    if !pointer.down && !secondary.down && Input.PointInBounds(pointer.x, pointer.y, stage) {
-        hover_x := cast(s32)((pointer.x - stage.x) / (16.0 * scale))
-        hover_y := cast(s32)((pointer.y - stage.y) / (16.0 * scale))
-        if Inside(hover_x, hover_y) {
-            left := Snap(stage.x + cast(float32)hover_x * 16.0 * scale)
-            top := Snap(stage.y + cast(float32)hover_y * 16.0 * scale)
-            unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 4997,
-                .bounds = Rectangle.{left, top, Snap(stage.x + cast(float32)(hover_x + 1) * 16.0 * scale) - left,
-                    Snap(stage.y + cast(float32)(hover_y + 1) * 16.0 * scale) - top},
-                .fill = Color.{255, 255, 255, 60}}})
-        }
-    }
-
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8200, .bounds = panel, .fill = Appearance.Surface()}})
-    level_text := FormatInteger(cast(s64)(StageNumber(editor.level)), editor_digits[:])
-    TextLine(session, 8202, "LEVEL", Rectangle.{panel.x + 8.0, panel.y + 8.0, 50.0, 20.0}, 14)
-    TextLine(session, 8203, level_text, Rectangle.{panel.x + 60.0, panel.y + 8.0, 30.0, 20.0}, 14)
-    TextLine(session, 8204, StageName(stage_of_level), Rectangle.{panel.x + 110.0, panel.y + 8.0, 90.0, 20.0}, 14)
-    if editor.save_failed {
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8206, .bounds = Rectangle.{panel.x + 168.0, panel.y + 6.0, 74.0, 22.0},
-            .fill = Color.{170, 40, 40, 235}, .radius = 6.0}})
-        TextLine(session, 8207, "SAVE FAILED", Rectangle.{panel.x + 170.0, panel.y + 8.0, 72.0, 18.0}, 12)
-    } else if editor.dirty {
-        TextLine(session, 8205, "unsaved", Rectangle.{panel.x + 140.0, panel.y + 8.0, 60.0, 20.0}, 13)
-    }
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8208, .bounds = Rectangle.{panel.x + 8.0, panel.y + 34.0, 40.0, 40.0},
-        .fill = Color.{255, 255, 255, 30}, .radius = 8.0}})
-    DrawBrush(session, 8209, Rectangle.{panel.x + 9.0, panel.y + 35.0, 38.0, 38.0}, editor.brush, stage_of_level, tiles)
-    TextLine(session, 8210, "BRUSH", Rectangle.{panel.x + 56.0, panel.y + 34.0, 70.0, 18.0}, 13)
-    brush_text := FormatInteger(cast(s64)editor.brush, brush_digits[:])
-    TextLine(session, 8211, brush_text, Rectangle.{panel.x + 56.0, panel.y + 54.0, 40.0, 18.0}, 13)
-    if Custom.IsMirroredLayout(editor.level,editor.turned) {
-        // A mirror that would lose a passage shows the fallback instead.
-        guessed := Custom.MirrorFallback(editor.level,editor.turned)
-        TextLine(session,8224,ifx guessed then "Best guess — edit and save" else "Mirrored — edit and save",Rectangle.{panel.x + 8.0,panel.y + 80.0,232.0,20.0},12)
-    }
-    blocked := LevelBlockages(editor.board[:])
-    if blocked != 0 {
-        note := "entrance blocked"
-        if blocked == 2 { note = "exit blocked" }
-        else if blocked == 3 { note = "entry and exit blocked" }
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8212, .bounds = Rectangle.{panel.x + 8.0, panel.y + 80.0, 232.0, 20.0},
-            .fill = Color.{170, 40, 40, 235}, .radius = 6.0}})
-        TextLine(session, 8213, note, Rectangle.{panel.x + 14.0, panel.y + 82.0, 220.0, 16.0}, 12)
-    }
-
-    inner := Rectangle.{panel.x + 8.0, panel.y + 104.0, panel.width - 16.0, panel.height - 254.0}
-    App_ui.EditorPalette(session, inner, pointer.pressed && Input.PointInBounds(pointer.x,pointer.y,inner), pointer.x, pointer.y)
-
-    bottom := panel.y + panel.height - 142.0
-    TextLine(session, 8215, "APPLES", Rectangle.{panel.x + 8.0, bottom + 8.0, 64.0, 20.0}, 14)
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8216, .bounds = Rectangle.{panel.x + 76.0, bottom, 36.0, 32.0},
-            .label = Locale.Text("Fewer apples"), .icon_shape = "S2rr:M5 12L19 12", .icon_only = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) {
-        EditorSetApples(-1)
-    }
-    apple_text := FormatInteger(cast(s64)editor.apples, apple_digits[:])
-    TextLine(session, 8217, apple_text, Rectangle.{panel.x + 120.0, bottom + 8.0, 28.0, 20.0}, 14)
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8218, .bounds = Rectangle.{panel.x + 152.0, bottom, 36.0, 32.0},
-            .label = Locale.Text("More apples"), .icon_shape = "S2rr:M12 5L12 19", .icon_only = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) {
-        EditorSetApples(1)
-    }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8219, .bounds = Rectangle.{panel.x + 8.0, bottom + 40.0, 110.0, 40.0},
-            .label = Locale.Text("Save"), .tone = ButtonTone.ButtonToneNeutral}}) { EditorSave() }
-    reset_label := ifx editor.reset_armed then "Sure?" else "Reset"
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8220, .bounds = Rectangle.{panel.x + 130.0, bottom + 40.0, 110.0, 40.0},
-            .label = reset_label, .tone = ButtonTone.ButtonToneNeutral, .disabled = editor.own && !editor.turned,
-            .emphasis = ifx editor.reset_armed then ButtonEmphasis.ButtonEmphasisFilled
-                else ButtonEmphasis.ButtonEmphasisSoft}}) {
-        if editor.reset_armed { EditorReset() }
-        else { editor.reset_armed = true }
-    }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8221, .bounds = Rectangle.{panel.x + 8.0, bottom + 88.0, 110.0, 40.0},
-            .label = Locale.Text("Playtest"), .tone = ButtonTone.ButtonToneSuccess,
-            .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { EditorPlaytest(now) }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8222, .bounds = Rectangle.{panel.x + 130.0, bottom + 88.0, 110.0, 40.0},
-            .label = Locale.Text("Title"), .tone = ButtonTone.ButtonToneNeutral}}) { EditorExit() }
 }
 
 coin_text: [64]u8;
@@ -3078,112 +2128,7 @@ CoinText :: (amount: s32) -> string {
     return TextUntilNul(coin_text[:])
 }
 
-// The chest's card: this week's days in a row, the claimed ones ticked, then
-// today's gift and the next days, one icon each, so there is always a reason
-// to come back tomorrow. Later weeks stay a surprise.
 reward_day_label: [7][32]u8;
-DrawRewardsModal :: (session: Session, area: Rectangle) {
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 29620, .bounds = area, .fill = Color.{8, 18, 12, 150}}})
-    width := area.width - 32.0
-    if width > 440.0 { width = 440.0 }
-    guest := !Rewards.SignedIn()
-    #if #defined(WURM_PORTABLE) {
-        // Hosts supply their own sign-in.
-        guest = false
-    }
-    #if #defined(WURM_CRAZYGAMES) {
-        guest = false
-    }
-    height: float32 = ifx guest then 366.0 else 322.0
-    card := Rectangle.{area.x + (area.width - width) / 2.0, area.y + (area.height - height) / 2.0 + 24.0, width, height}
-    // A tap beside the card closes it.
-    pointer := GamePointer(session)
-    if pointer.pressed && !Input.PointInBounds(pointer.x, pointer.y, card) &&
-        !Input.PointInBounds(pointer.x, pointer.y, Rectangle.{card.x + (width - 120.0) / 2.0, card.y - 56.0, 120.0, 64.0}) {
-        game.mode = MODE_STAGES
-        return
-    }
-    ready := Rewards.ClaimReady()
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 29621, .bounds = card, .fill = Appearance.Surface(), .border = Appearance.Border(), .radius = 24.0}})
-    chest := Rectangle.{card.x + (width - 120.0) / 2.0, card.y - 60.0, 120.0, 120.0}
-    if ready { chest.y += RewardBob() }
-    RewardIcon(session, 29622, chest, ifx ready then 1 else 0, "Daily rewards")
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 29623, .bounds = Rectangle.{card.x + width - 48.0, card.y + 10.0, 38.0, 38.0},
-            .label = Locale.Text("Close"), .icon_only = true, .icon_shape = "S2rr:M7 7L17 17M17 7L7 17",
-            .tone = ButtonTone.ButtonToneNeutral}}) { game.mode = MODE_STAGES; return }
-    CentreText(session, 29624, "Daily rewards", Rectangle.{card.x + 16.0, card.y + 66.0, width - 32.0, 32.0}, 24)
-    GameText(session, 29625, ifx ready then "Your gift is ready!" else "Come back tomorrow",
-        Rectangle.{card.x + 16.0, card.y + 100.0, width - 32.0, 22.0}, 15, true, true)
-    // Seven days: those claimed in a row, then the one to claim next.
-    claimed := Rewards.WeekClaimed()
-    streak := Rewards.Day()
-    first_day := streak - claimed + 1
-    gap: float32 = 6.0
-    tile_width := (width - 32.0 - gap * 6.0) / 7.0
-    narrow := tile_width < 44.0
-    for index: 0..6 {
-        day := first_day + cast(s32)index
-        done := cast(s32)index < claimed
-        next := cast(s32)index == claimed
-        key := cast(u64)(29630 + index * 5)
-        tile := Rectangle.{card.x + 16.0 + cast(float32)index * (tile_width + gap), card.y + 136.0, tile_width, 112.0}
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = tile,
-            // A warm wash keeps the theme's text readable on today's gift.
-            .fill = ifx next && ready then Color.{255, 190, 64, 64} else ifx done then Color.{80, 200, 120, 48} else Appearance.Canvas(),
-            .border = ifx next || done then ColorFromPacked(Appearance.Palette().selected) else Appearance.Border(), .radius = 12.0}})
-        // The week's days by number; a narrow card shows the number alone.
-        digits: [21]u8
-        number := FormatInteger(cast(s64)(index + 1), digits[:])
-        // Each language places the number at its "%".
-        pattern := ifx narrow then "%" else Locale.Text("Day %")
-        at: s32 = 0
-        for byte: pattern {
-            if byte == #char "%" { at = CopyInto(reward_day_label[index][:], at, number) }
-            else if at < 31 { reward_day_label[index][at] = byte; at += 1 }
-        }
-        reward_day_label[index][at] = 0
-        unused TextView.Text(.{.session = session, .props = Text.Props.{.key = key + 1, .bounds = Rectangle.{tile.x + 1.0, tile.y + 6.0, tile.width - 2.0, 18.0},
-            .text = TextUntilNul(reward_day_label[index][:]), .size = 12, .align = TextAlign.TextAlignCenter, .wrap = Text.Wrap.TextWrapNone}})
-        icon_size: float32 = ifx tile_width < 58.0 then tile_width - 8.0 else 50.0
-        icon := Rectangle.{tile.x + (tile.width - icon_size) / 2.0, tile.y + 28.0, icon_size, icon_size}
-        skin := Rewards.DaySkin(day)
-        amount: s32 = 0
-        if skin > 0 {
-            Character(session, key + 2, icon, skin, true)
-        } else {
-            // A claimed Dew day shows the coins a guest received instead.
-            dew := Rewards.DayDew(day)
-            if done && Rewards.DayCoins(day) > 0 { dew = 0 }
-            #if #defined(WURM_CRAZYGAMES) {
-        dew = 0
-    }
-            amount = ifx dew > 0 then dew else Rewards.DayCoins(day)
-            RewardIcon(session, key + 2, icon, ifx dew > 0 then 3 else 2, ifx dew > 0 then "Dew" else "Coins")
-        }
-        if done {
-            SvgIconView.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{tile.x + tile.width - 18.0, tile.y + 24.0, 16.0, 16.0},
-                .shape = "S2rr:M5 12L10 17L20 6", .color = ColorFromPacked(Appearance.Palette().selected)}})
-        }
-        if skin == 0 || !narrow {
-            amount_digits: [21]u8
-            GameText(session, key + 3, ifx skin > 0 then SkinName(skin) else FormatInteger(cast(s64)amount, amount_digits[:]),
-                Rectangle.{tile.x + 1.0, tile.y + 84.0, tile.width - 2.0, 22.0}, ifx skin > 0 then 11 else ifx narrow then 13 else 16, false, true)
-        }
-    }
-    y := card.y + 260.0
-    #if !#defined(WURM_PORTABLE) {
-        if guest {
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 29670, .bounds = Rectangle.{card.x + 16.0, y, width - 32.0, 36.0},
-                    .label = Locale.Text("Sign in to collect Dew"), .icon_shape = DewIcon.Shape,
-                    .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) { Account.OpenProfile() }
-            y += 44.0
-        }
-    }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 29671, .bounds = Rectangle.{card.x + 16.0, y, width - 32.0, 52.0},
-            .label = Locale.Text(ifx ready then "Claim" else "Come back tomorrow"), .disabled = !ready, .pill = true,
-            .tone = ButtonTone.ButtonToneSuccess, .emphasis = ButtonEmphasis.ButtonEmphasisFilled,
-            .class_name = 10}}) { unused Rewards.Claim() }
-}
 
 LocalPlayerText :: (id: s32, output: []u8) -> string {
     name := *local_names[id]
@@ -3227,47 +2172,49 @@ OpenLocalSetup :: () {
     local_round.phase = Local.SETUP
     game.mode = MODE_LOCAL
 }
-#if !#defined(WURM_PORTABLE) {
-    // Draws one player's name field and applies its edit through the public
-    // binding wrapper. Field bytes back the binding state directly.
-    LocalNameField :: (session: Session, id: s32, bounds: Rectangle, key: s32) {
-        name := *local_names[id]
-        // Only the focused field takes this frame's typing.
-        input: TextField.Input
-        typed: [256]u8
-        if name.focused { input = TextFieldInputFor(key, TreeInput.KeyboardModifiers(session), TypedTextTake(session, typed[:])) }
-        placeholder: [48]u8
-        digits: [21]u8
-        at := CopyInto(placeholder[:], 0, Locale.Text("Player"))
-        at = CopyInto(placeholder[:], at, " ")
-        at = CopyInto(placeholder[:], at, FormatInteger(cast(s64)(id + 1), digits[:]))
-        placeholder[at] = 0
-        // The state binds into the player's own bytes; validity keeps
-        // malformed legacy names editable instead of disabling the field.
-        state: TextField.State
-        state.bytes = name.bytes[:]
-        state.length = name.length
-        state.cursor = name.cursor
-        state.anchor = name.anchor
-        state.scroll_x = name.scroll_x
-        state.focused = name.focused
-        if state.length < 0 || state.length > cast(s32)state.bytes.count ||
-                !Utf8.Valid(TextView(state.bytes[:state.length])) {
-            state.length = 0
-            state.cursor = 0
-            state.anchor = 0
-            state.scroll_x = 0
-        }
-        edited := TextFieldView.TextField(.{.session = session, .props = TextField.Props.{.key = cast(u64)(30000 + id), .bounds = bounds,
-            .label = Locale.Text("Name"), .placeholder = TextUntilNul(placeholder[:]), .focus_id = 30000 + id,
-            .max_bytes = 16, .max_codepoints = 16, .input = input}, .state = *state})
-        name.length = state.length
-        name.cursor = state.cursor
-        name.anchor = state.anchor
-        name.scroll_x = state.scroll_x
-        name.focused = edited.focused
+LocalCanEditNames :: () -> bool {
+    #if #defined(WURM_PORTABLE) {
+        return false
+    } else {
+        return true
     }
 }
+
+LocalNameState :: (id: s32) -> TextField.State {
+    name := *local_names[id]
+    state: TextField.State
+    state.bytes = name.bytes[:]
+    state.length = name.length
+    state.cursor = name.cursor
+    state.anchor = name.anchor
+    state.scroll_x = name.scroll_x
+    state.focused = name.focused
+    if state.length < 0 || state.length > cast(s32)state.bytes.count ||
+            !Utf8.Valid(TextView(state.bytes[:state.length])) {
+        state.length = 0
+        state.cursor = 0
+        state.anchor = 0
+        state.scroll_x = 0
+    }
+    return state
+}
+
+LocalNameChanged :: (id: s32, state: *TextField.State, focused: bool) {
+    name := *local_names[id]
+    name.length = state.length
+    name.cursor = state.cursor
+    name.anchor = state.anchor
+    name.scroll_x = state.scroll_x
+    name.focused = focused
+}
+
+LocalNameInput :: (session: Session, id: s32, key: s32) -> TextField.Input {
+    #if !#defined(WURM_PORTABLE) {
+        if local_names[id].focused { return NativeFieldInput(session, key) }
+    }
+    return .{}
+}
+
 LocalControls :: (id: s32) -> string {
     if id == 0 { return "Arrow keys" }
     if id == 1 { return "W A S D" }
@@ -3302,162 +2249,14 @@ DrawLocalPiece :: (session: Session, key: u64, stage: Rectangle, at: Point, id: 
     unused ImageView.Image(.{.session = session, .props = Image.Props.{.key = key, .asset_path = ART_SPRITES, .bounds = bounds,
         .source = source, .tint = LocalColour(id), .smooth = true, .alt_text = Locale.Text("Player")}})
 }
-DrawLocal :: (session: Session, area: Rectangle, key: s32, now: s64, input: Input.FrameInputSnapshot) {
-    BoardSize(COLUMNS, ROWS)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 31000, .bounds = area, .fill = Appearance.Canvas()}})
-    if local_round.phase == Local.SETUP {
-        // A focused name takes the typing; Enter or Escape only leave it.
-        editing := false
-        for id: 0..local_players - 1 { if local_names[id].focused { editing = true } }
-        if key == Input.KeyEscape && !editing { OpenStages(); return }
-        PageHeading(session, area, "Local multiplayer")
-        CentreText(session, 31001, "Players", Rectangle.{area.x + 16.0, area.y + 82.0, area.width - 32.0, 30.0}, 20)
-        for count: 2..4 {
-            digits: [21]u8
-            x := area.x + area.width / 2.0 - 94.0 + cast(float32)(count - 2) * 64.0
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(31010 + count), .bounds = Rectangle.{x, area.y + 124.0, 60.0, 44.0},
-                    .label = FormatInteger(count, digits[:]), .selected = local_players == count}}) { local_players = cast(s32)count }
-        }
-        // One row a player: name, skin and keys. Narrow windows drop the
-        // skin's name before anything else.
-        wide := area.width >= 760.0
-        row_width: float32 = ifx wide then 712.0 else 560.0
-        if row_width > area.width - 32.0 { row_width = area.width - 32.0 }
-        left := area.x + (area.width - row_width) / 2.0
-        field_width: float32 = ifx row_width >= 560.0 then 200.0 else 150.0
-        for index: 0..local_players - 1 {
-            id := cast(s32)index
-            if !LocalSkinFree(id, local_skins[id]) { local_skins[id] = 0 }
-            y := area.y + 184.0 + cast(float32)index * 60.0
-            #if !#defined(WURM_PORTABLE) {
-                LocalNameField(session, id, Rectangle.{left, y, field_width, 44.0}, key)
-            } else {
-                name: [48]u8
-                GameText(session, cast(u64)(31020 + id), LocalPlayerText(id, name[:]), Rectangle.{left, y + 8.0, field_width, 28.0}, 18)
-            }
-            x := left + field_width + 12.0
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(30010 + id), .bounds = Rectangle.{x, y, 40.0, 44.0},
-                    .label = Locale.Text("Previous skin"), .icon_only = true, .icon_shape = "S2rr:M15 6L9 12L15 18"}}) { LocalCycleSkin(id, -1) }
-            CharacterPreview(session, cast(u64)(30100 + id * 32), Rectangle.{x + 46.0, y, 96.0, 44.0}, local_skins[id])
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(30020 + id), .bounds = Rectangle.{x + 148.0, y, 40.0, 44.0},
-                    .label = Locale.Text("Next skin"), .icon_only = true, .icon_shape = "S2rr:M9 6L15 12L9 18"}}) { LocalCycleSkin(id, 1) }
-            x += 200.0
-            if wide {
-                GameText(session, cast(u64)(30030 + id), SkinName(local_skins[id]), Rectangle.{x, y + 10.0, 140.0, 26.0}, 16, true)
-                x += 148.0
-            }
-            GameText(session, cast(u64)(31030 + id), LocalControls(id), Rectangle.{x, y + 10.0, left + row_width - x, 26.0}, 16)
-        }
-        CentreText(session, 31040, "Last worm wins. Everyone enters from the bottom.", Rectangle.{area.x + 16.0, area.y + area.height - 120.0, area.width - 32.0, 26.0}, 15)
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 31041,
-                .bounds = Rectangle.{area.x + (area.width - 240.0) / 2.0, area.y + area.height - 72.0, 240.0, 48.0},
-                .label = Locale.Text("Start round"), .class_name = 10}}) || (key == Input.KeyEnter && !editing) {
-            unused Local.Start(*local_round, local_players, now, cast(u32)(now & 4294967295))
-        }
-        return
-    }
-    shortcut := Touch.ShortcutKey(input, key)
-    if Touch.MovementKey(shortcut, true) { shortcut = 0 }
-    LocalKey(shortcut, now)
-    // Each player's observed press/repeat is independent; consuming one UI
-    // key must not hide another player's turn in the same frame.
-    if local_round.phase == Local.PLAYING {
-        for turn: cast(s32)1..511 {
-            if Touch.TurnKey(input, turn, true) { unused Local.Input(*local_round, turn) }
-        }
-    }
-    Local.Advance(*local_round, now)
-    header := Rectangle.{area.x, area.y, area.width, 72.0}
-    for id: 0..local_round.count - 1 {
-        name: [48]u8
-        width := (area.width - 100.0) / cast(float32)local_round.count
-        x := header.x + 8.0 + cast(float32)id * width
-        GameText(session, cast(u64)(31100 + id), LocalPlayerText(cast(s32)id, name[:]), Rectangle.{x, header.y + 6.0, width - 8.0, 24.0}, 16)
-        score: [21]u8
-        GameText(session, cast(u64)(31110 + id), ifx local_round.players[id].alive then FormatInteger(cast(s64)local_round.players[id].score, score[:]) else "Out",
-            Rectangle.{x, header.y + 34.0, width - 8.0, 24.0}, 16, !local_round.players[id].alive)
-    }
-    if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 31120, .bounds = Rectangle.{area.x + area.width - 88.0, area.y + 14.0, 76.0, 42.0},
-            .label = Locale.Text("Pause"), .disabled = local_round.phase != Local.PLAYING}}) {
-        local_round.phase = Local.PAUSED
-    }
-    stage := BoardIn(Rectangle.{area.x, area.y + 72.0, area.width, area.height - 72.0})
-    local_look := JourneyLookFor(0)
-    DrawBoardFrame(session, stage, 0)
-    local_board: [COLUMNS * ROWS]u8
-    for y: 0..ROWS - 1 {
-        for x: 0..COLUMNS - 1 {
-            tile: s32 = ifx x == 0 || x == COLUMNS - 1 || y == 0 || y == ROWS - 1 then 20 else 0
-            if y == ROWS - 1 {
-                for id: 0..local_round.count - 1 {
-                    column := COLUMNS * (cast(s32)id + 1) / (local_round.count + 1)
-                    // An open entrance has rock posts beside it, as in a level.
-                    if local_round.players[id].worm[local_round.players[id].length - 1].y >= (ROWS - 1) * 16 {
-                        if x == column { tile = 0 }
-                        else if x == column - 1 || x == column + 1 { tile = 21 }
-                    }
-                }
-            }
-            local_board[y * COLUMNS + x] = cast(u8)tile
-        }
-    }
-    DrawLandscape(session, 31200, stage, local_board[:], COLUMNS, ROWS, 0, false)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 32990, .bounds = stage,
-        .border = local_look.paper, .radius = 2.0}})
-    DrawObjectAura(session, 32992, stage, local_round.apple, 10.5, Color.{238, 76, 60, 255})
-    Sprite(session, 33000, stage, local_round.apple, Rectangle.{0.0,112.0,16.0,16.0}, ART_SPRITES, 23.0)
-    for id: 0..local_round.count - 1 {
-        player := *local_round.players[id]
-        if !player.alive { continue }
-        DrawWormTube(session, cast(u64)(500000 + id * 5000), stage, player.worm[:], player.length,
-            ColorFromPacked(LocalColour(id)), 255, stage.width / 640.0)
-        index := player.length - 1
-        while index > 0 {
-            DrawLocalPiece(session, cast(u64)(34000 + id * 1100 + index), stage, player.worm[index], cast(s32)id,
-                false, player.direction, 115)
-            index -= 3
-        }
-        DrawLocalPiece(session, cast(u64)(34000 + id * 1100), stage, player.worm[0], cast(s32)id, true, player.direction)
-    }
-    if local_round.phase == Local.PAUSED || local_round.phase == Local.FINISHED {
-        panel := Rectangle.{area.x + (area.width - 300.0) / 2.0, area.y + (area.height - 236.0) / 2.0, 300.0, 236.0}
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 39000, .bounds = panel, .fill = Appearance.Surface(), .border = Appearance.Border(), .radius = 18.0}})
-        title := ifx local_round.phase == Local.PAUSED then "Paused" else ifx local_round.winner < 0 then "Draw" else "Winner"
-        CentreText(session, 39001, title, Rectangle.{panel.x + 12.0, panel.y + 14.0, 276.0, 32.0}, 24)
-        if local_round.phase == Local.FINISHED && local_round.winner >= 0 {
-            name: [48]u8
-            CentreText(session, 39002, LocalPlayerText(local_round.winner, name[:]), Rectangle.{panel.x + 12.0, panel.y + 52.0, 276.0, 28.0}, 20)
-        }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 39003, .bounds = Rectangle.{panel.x + 16.0, panel.y + 100.0, 268.0, 48.0},
-                .label = Locale.Text(ifx local_round.phase == Local.PAUSED then "Resume" else "Play again"), .class_name = 10}}) {
-            if local_round.phase == Local.PAUSED { local_round.phase = Local.PLAYING; local_round.next_step = now + 44 }
-            else { unused Local.Start(*local_round, local_players, now, cast(u32)(now & 4294967295)) }
-        }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 39004, .bounds = Rectangle.{panel.x + 16.0, panel.y + 164.0, 268.0, 48.0},
-                .label = Locale.Text("Back to title"), .class_name = 11}}) { OpenStages() }
-    }
-}
 
 // Play starts the first run; Continue replays the furthest unlocked level.
-// Return 1 for Play, 2 for Continue, 3 for stages, 4 for the editor.
 continue_label: [48]u8;
 TitleEditorArtPath :: (portrait: bool) -> string {
     if portrait { return ART_EDITOR_TITLE_PORTRAIT }
     return ART_EDITOR_TITLE
 }
-#if #defined(WURM_CRAZYGAMES) {
-    portal_title: Carousel.CarouselState;
-    // The portal title is authored TSX over the same carousel state.
-    DrawPortalTitle :: (session: Session, area: Rectangle, key: s32, active: bool) -> s32 {
-        return PortalTitleScreen(session, area, key, active, *portal_title)
-    }
-}
-DrawTitle :: (session: Session, area: Rectangle, key: s32, play_button: bool = true) -> s32 {
-    #if #defined(WURM_CRAZYGAMES) {
-        return DrawPortalTitle(session, area, key, play_button)
-    }
-    return App_ui.TitleScreen(session, area, key, play_button)
-}
+portal_title: Carousel.CarouselState;
 
 recorded_level: s32 = -1;
 // Reload the current run without resetting the score or lives it carried in.
@@ -3561,15 +2360,6 @@ StageOpen :: (stage: s32) -> bool {
 stage_list_scroll: s32;
 stage_count_text: [48]u8;
 stage_number_text: [32]u8;
-// Each stage is a painted card: its number and name over the painting, how
-// many levels are finished and a bar that fills as they are. Stages not
-// Screens compose in TSX; these native entry points keep the frame router.
-DrawStageList :: (session: Session, area: Rectangle) {
-    App_ui.StageListScreen(session, area)
-}
-DrawLevels :: (session: Session, area: Rectangle, now: s64) {
-    App_ui.LevelsScreen(session, area, now)
-}
 
 ControlsNavigation :: struct { page: s32; previous: s32; pending_start: bool }
 controls_navigation: ControlsNavigation = .{.previous = MODE_STAGES};
@@ -3590,50 +2380,6 @@ ChooseControls :: (pad: bool, now: s64) {
     controls_navigation.page = ifx start then MODE_PLAYING else controls_navigation.previous
     if start { StartChosenRun(now) }
     else { game.mode = controls_navigation.page; game.next_step = now + TickInterval(game.level) }
-}
-DrawControls :: (session: Session, area: Rectangle, now: s64) {
-    chapter := StageOf(game.level)
-    look := JourneyLookFor(chapter)
-    DrawJourneyPage(session, 230000, area, chapter)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 23000, .bounds = area,
-        .fill = Color.{look.canvas.r, look.canvas.g, look.canvas.b, 132}}})
-    width := area.width - 24.0
-    if width > 560.0 { width = 560.0 }
-    height: float32 = ifx area.height < 400.0 then 248.0 else 342.0
-    card := Rectangle.{area.x + (area.width - width) / 2.0, area.y + (area.height - height) / 2.0, width, height}
-    DrawCardShadow(session, 23006, card, 24.0, look)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 23001, .bounds = card,
-        .fill = Appearance.Surface(), .border = look.accent, .radius = 24.0}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 23005,
-        .bounds = Rectangle.{card.x + 20.0, card.y, card.width - 40.0, 6.0},
-        .fill = look.detail, .radius = 3.0}})
-    CentreText(session, 23002, "How do you want to move?", Rectangle.{card.x + 12.0, card.y + 18.0, width - 24.0, 28.0}, 20)
-    CentreText(session, 23003, "Change this later in Pause > Controls.", Rectangle.{card.x + 12.0, card.y + 50.0, width - 24.0, 22.0}, 13)
-    tile_width := (width - 42.0) / 2.0
-    tile_height := height - 96.0
-    for choice: 0..1 {
-        tile := Rectangle.{card.x + 14.0 + cast(float32)choice * (tile_width + 14.0), card.y + 80.0, tile_width, tile_height}
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 23010 + cast(u64)choice, .bounds = tile,
-            .fill = Appearance.Canvas(), .border = ifx choice == 0 then look.accent else look.detail, .radius = 16.0}})
-        art_height := tile.height - 56.0
-        side := art_height - 12.0
-        if side > tile.width - 16.0 { side = tile.width - 16.0 }
-        square := Rectangle.{tile.x + (tile.width - side) / 2.0, tile.y + (art_height - side) / 2.0, side, side}
-        if choice == 0 {
-            Picture(session, 23020, ART_SPRITES, square, Rectangle.{0.0, 48.0, 16.0, 16.0})
-            SvgIconView.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{square.x + side * 0.4, square.y + side * 0.35, side * 0.65, side * 0.65},
-                .shape = FingerSwipe.Shape, .color = Appearance.Surface()}})
-        } else {
-            preview := DirectionPadView.DirectionPad(.{.session = session, .props = DirectionPad.Props.{.key = 23021, .bounds = square,
-                .label = Locale.Text("Try the direction pad"), .now = cast(float64)now / 1000.0}})
-            if preview.step { ChooseControls(true, now) }
-        }
-        label := ifx choice == 0 then "Swipe" else "Direction pad"
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 23030 + cast(u64)choice,
-                .bounds = Rectangle.{tile.x + 6.0, tile.y + tile.height - 50.0, tile.width - 12.0, 44.0},
-                .label = Locale.Text(label), .class_name = 10, .tone = ButtonTone.ButtonToneSuccess,
-                .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { ChooseControls(choice == 1, now) }
-    }
 }
 
 HandleInput :: (key: s32, now: s64) {
@@ -3739,132 +2485,42 @@ Steer :: (direction: s32) {
     unused ApplyDirection(*game, direction)
 }
 
-// One icon and one number per status chip: widths stay fixed as lives and
-// scores grow, so they cannot collide with the pause target on a phone.
-StatusChip :: (session: Session, key: u64, bounds: Rectangle, shape: string, color: Color, value: string) {
-    chapter := StageOf(game.level)
-    look := JourneyLookFor(chapter)
-    DrawCardShadow(session, key + 600000, bounds, 16.0, look)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = bounds,
-        .fill = Appearance.Canvas(), .border = look.accent, .radius = 16.0}})
-    SvgIconView.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{bounds.x + 10.0, bounds.y + (bounds.height - 21.0) / 2.0, 21.0, 21.0},
-        .shape = shape, .color = color}})
-    GameText(session, key + 1, value, Rectangle.{bounds.x + 37.0, bounds.y + (bounds.height - 24.0) / 2.0,
-        bounds.width - 43.0, 24.0}, 18)
-}
-
-LivesChip :: (session: Session, bounds: Rectangle) {
-    chapter := StageOf(game.level)
-    look := JourneyLookFor(chapter)
-    DrawCardShadow(session, 617000, bounds, 16.0, look)
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 17, .bounds = bounds,
-        .fill = Appearance.Canvas(), .border = look.accent, .radius = 16.0}})
-    slots := game.lives
-    if slots < 3 { slots = 3 }
-    columns := slots
-    if columns > 5 { columns = 5 }
-    rows := (slots + columns - 1) / columns
-    size := (bounds.width - 16.0) / cast(float32)columns - 2.0
-    if size > 21.0 { size = 21.0 }
-    height_size := (bounds.height - 6.0) / cast(float32)rows - 2.0
-    if size > height_size { size = height_size }
-    width := cast(float32)columns * (size + 2.0) - 2.0
-    height := cast(float32)rows * (size + 2.0) - 2.0
-    for heart: 0..slots - 1 {
-        SvgIconView.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{bounds.x + (bounds.width - width) / 2.0 +
-                cast(float32)(heart % columns) * (size + 2.0), bounds.y + (bounds.height - height) / 2.0 +
-                cast(float32)(heart / columns) * (size + 2.0), size, size},
-            .shape = HeartIcon.Shape, .color = ifx heart < game.lives then Color.{218, 105, 104, 255}
-                else Color.{201, 211, 185, 255}}})
-    }
-}
-
-DrawTopBar :: (session: Session, hud: Rectangle) {
-    look := JourneyLookFor(StageOf(game.level))
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 10, .bounds = hud, .fill = Appearance.Surface(), .border = look.accent_dark}})
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 15,
-        .bounds = Rectangle.{hud.x, hud.y + hud.height - 5.0, hud.width, 5.0},
-        .fill = look.accent, .fill_bottom = look.accent_dark, .has_fill_bottom = true}})
-    if game.mode == MODE_EDITOR {
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8228,.bounds = Rectangle.{hud.x + 12.0,hud.y + 5.0,38.0,32.0},
-                .label = Locale.Text("Previous level"),.icon_only = true,
-                .icon_shape = "S2rr:M15 6L9 12L15 18"}}) { EditorSwitch(-1) }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8229,.bounds = Rectangle.{hud.x + 54.0,hud.y + 5.0,38.0,32.0},
-                .label = Locale.Text("Next level"),.icon_only = true,
-                .icon_shape = "S2rr:M9 6L15 12L9 18"}}) { EditorSwitch(1) }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8225, .bounds = Rectangle.{hud.x + 102.0, hud.y + 5.0, 88.0, 32.0},
-                .label = Locale.Text("Levels"), .tone = ButtonTone.ButtonToneSuccess}}) {
-            EditorBrowse()
-        }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8226,.bounds = Rectangle.{hud.x + 202.0,hud.y + 5.0,96.0,32.0},
-                .label = Locale.Text("Landscape"),.tone = ifx !editor.turned then ButtonTone.ButtonToneSuccess else ButtonTone.ButtonToneNeutral}}) && editor.turned { EditorTurn() }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 8227,.bounds = Rectangle.{hud.x + 306.0,hud.y + 5.0,86.0,32.0},
-                .label = Locale.Text("Portrait"),.tone = ifx editor.turned then ButtonTone.ButtonToneSuccess else ButtonTone.ButtonToneNeutral}}) && !editor.turned { EditorTurn() }
-        return
-    }
-    narrow := hud.width < 520.0
-    chapter := StageName(StageOf(game.level))
-    total := FormatInteger(cast(s64)StageLevels(StageOf(game.level)), stage_digits[:])
-    stage_total[0] = #char "/"; stage_total[1] = #char " "
-    total_end := CopyInto(stage_total[:], 2, total)
-    stage_total[total_end] = 0
-    total_label := TextUntilNul(stage_total[:])
-    GameText(session, 11, chapter, Rectangle.{hud.x + 16.0, hud.y + 10.0, 100.0, 22.0}, 17)
-    level_text := FormatInteger(cast(s64)(StageNumber(game.level)), level_digits[:])
-    if narrow {
-        GameText(session, 12, level_text, Rectangle.{hud.x + 112.0, hud.y + 12.0, 26.0, 20.0}, 15)
-        GameText(session, 13, total_label, Rectangle.{hud.x + 138.0, hud.y + 12.0, 38.0, 20.0}, 14, true)
-    } else {
-        GameText(session, 12, level_text, Rectangle.{hud.x + 16.0, hud.y + 36.0, 26.0, 20.0}, 15)
-        GameText(session, 13, total_label, Rectangle.{hud.x + 42.0, hud.y + 36.0, 38.0, 20.0}, 14, true)
-    }
-    group_x := hud.x + 124.0
-    group_width := hud.width - 200.0
-    if group_width > 340.0 { group_x += (group_width - 340.0) / 2.0; group_width = 340.0 }
-    chip_y := hud.y + 16.0
-    chip_height: float32 = 40.0
-    if narrow {
-        group_x = hud.x + 12.0
-        group_width = hud.width - 24.0
-        chip_y = hud.y + 60.0
-        chip_height = 34.0
-    }
-    chip_width := (group_width - 16.0) / 3.0
-    apples_text := FormatInteger(cast(s64)game.apples, apple_digits[:])
-    score_text := FormatInteger(cast(s64)game.score, score_digits[:])
-    LivesChip(session, Rectangle.{group_x, chip_y, chip_width, chip_height})
-    StatusChip(session, 19, Rectangle.{group_x + chip_width + 8.0, chip_y, chip_width, chip_height}, AppleIcon.Shape, Color.{210, 78, 65, 255}, apples_text)
-    StatusChip(session, 21, Rectangle.{group_x + (chip_width + 8.0) * 2.0, chip_y, chip_width, chip_height}, StarIcon.Shape, Color.{210, 152, 46, 255}, score_text)
-    if game.mode == MODE_PLAYING {
-        sound_bounds := Rectangle.{hud.x+hud.width-116.0,hud.y+8.0,48.0,48.0}
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key=24110,.bounds=sound_bounds,
-            .label=Locale.Text("Volume"),.icon_only=true,.class_name=10,
-            .icon_shape="S1.8rr:M4 9H8L13 5V19L8 15H4ZM16 8C19 10 19 14 16 16M19 5C24 9 24 15 19 19",
-            .tone=ButtonTone.ButtonToneSuccess,.emphasis=ButtonEmphasis.ButtonEmphasisFilled}}) { sound_popup = !sound_popup }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 59,
-                .bounds = Rectangle.{hud.x + hud.width - 60.0, hud.y + 8.0, 48.0, 48.0},
-                .label = Locale.Text("Pause"), .icon_only = true, .class_name = 10,
-                .icon_shape = "F:M7 5H10V19H7ZM14 5H17V19H14Z", .tone = ButtonTone.ButtonToneSuccess,
-                .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { HandleInput(Input.KeyEscape, Timer.MonotonicMilliseconds()) }
-        DrawSoundPopup(session,hud,sound_bounds)
-    }
-}
-
 portal_ad_was_pending: bool;
 
-#program_export
-Frame :: (session: Session, viewport: Rectangle) -> s32 {
+FRAME_STORAGE :: 1;
+FRAME_AD :: 2;
+
+FrameContext :: struct {
+    input: Input.FrameInputSnapshot;
+    now: s64;
+}
+
+BeginFrameAudio :: (session: Session) {
+    #if TARGET == .ZX && !#defined(WURM_PORTABLE) {
+        // The player must keep calling the game between input events to
+        // advance the boards, timed overlays and PCM mixer.
+        FrameMotionMark(session)
+    }
     #if #defined(PLATFORM_WEB) {
         // Inspect the last committed frame in private browser tests. Dormant
         // unless the test sets KRYON_TEST_DRIVER before the runtime starts.
         BrowserDriver.TestDriverFrame(session)
     }
-    #if !#defined(WURM_PORTABLE) {
+    #if !#defined(WURM_PORTABLE) && TARGET != .ZX {
         AudioFrame.Begin(session)
-        defer { AudioFrame.End() }
     }
+}
+
+EndFrameAudio :: () {
+    #if !#defined(WURM_PORTABLE) && TARGET != .ZX {
+        AudioFrame.End()
+    }
+}
+
+PrepareFrame :: (session: Session, viewport: Rectangle, frame: *FrameContext) -> s32 {
     Audio.Bind(session)
-    frame_input := CaptureFrameInput(session)
+    frame.input = CaptureFrameInput(session)
+    frame_input := frame.input
     if game.mode != MODE_PLAYING || !frame_input.available || !frame_input.focused { touch_steering = GameControls.GameSwipe.{} }
     Portal.ConfigureLanguage()
     unused WidgetPaletteUse(session, Appearance.Palette())
@@ -3876,11 +2532,11 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
             unused BrowserStorage.BundleStorageOpen()
         }
         if !BrowserStorage.BundleStorageReady() && !BrowserStorage.BundleStorageFailed() {
-            CentreText(session,25000,"Opening your journey…",viewport,20)
-            return 0
+            return FRAME_STORAGE
         }
     }
-    now := Timer.MonotonicMilliseconds()
+    now := MonotonicMilliseconds()
+    frame.now = now
     #if #defined(PLATFORM_WEB) {
         Audio.EnforceMute()
     }
@@ -3896,9 +2552,7 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
         }
         touch_steering = GameControls.GameSwipe.{}
         game.next_step = now + 25
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 29990, .bounds = viewport, .fill = Appearance.Canvas()}})
-        CentreText(session, 29991, "Please wait…", viewport, 20)
-        return 0
+        return FRAME_AD
     }
     #if !#defined(WURM_PORTABLE) {
         // Every scrollable page shares the same input path, including the
@@ -3941,46 +2595,37 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
             Rewards.ReminderAvailableAfter(), Locale.Text("Daily rewards"),
             Locale.Text("Your reward chest is waiting. Open Apfelwurm to collect it."))
     }
-    if Portal.ProfileVisible() {
-        touch_steering = GameControls.GameSwipe.{}
-        EditorShareReset()
-        profile_key: s32
-        #if !#defined(WURM_PORTABLE) {
-            profile_key = TreeInput.KeyboardTake(session)
-        }
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 29000, .bounds = viewport, .fill = Appearance.Canvas()}})
-        GameText(session, 29001, "Profile", Rectangle.{viewport.x + 100.0, viewport.y + 14.0, viewport.width - 112.0, 32.0}, 22)
-        PlainText(session, 29003, Portal.ProfileTitle(), Rectangle.{viewport.x + 32.0, viewport.y + 84.0, viewport.width - 64.0, 34.0}, 24)
-        if Portal.SaveLimited() {
-            GameText(session, 29004, "Progress is kept only until this page closes.",
-                Rectangle.{viewport.x + 32.0, viewport.y + 128.0, viewport.width - 64.0, 24.0}, 15, false, true)
-        }
-        if !Portal.SignedIn() {
-            width: float32 = 220.0
-            if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 29005, .bounds =
-                    Rectangle.{viewport.x + (viewport.width - width) / 2.0, viewport.y + 180.0, width, 48.0},
-                    .label = Locale.Text("Sign in")}}) { Portal.SignIn() }
-        }
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 29002, .bounds = Rectangle.{viewport.x + 12.0, viewport.y + 8.0, 76.0, 44.0},
-                .label = Locale.Text("Back")}}) || profile_key == Input.KeyEscape { Portal.BackProfile(); Progress.poll_at = 0 }
-        #if #defined(PLATFORM_WEB) {
-            Audio.UpdateAudio(false, game.level, game.apples, game.death_ticks, game.transition_ticks, false)
-        }
-        return 0
+    return 0
+}
+
+BeginProfile :: (session: Session) -> s32 {
+    touch_steering = GameControls.GameSwipe.{}
+    EditorShareReset()
+    #if !#defined(WURM_PORTABLE) {
+        return TreeInput.KeyboardTake(session)
     }
-    if Account.ProfileVisible() {
-        touch_steering = GameControls.GameSwipe.{}
-        EditorShareReset()
-        profile_key: s32
-        #if !#defined(WURM_PORTABLE) {
-            profile_key = TreeInput.KeyboardTake(session)
-        }
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 29000, .bounds = viewport, .fill = Appearance.Canvas()}})
-        GameText(session, 29001, Account.ProfileTitle(), Rectangle.{viewport.x + 100.0, viewport.y + 14.0, viewport.width - 112.0, 32.0}, 22)
-        Account.DrawProfile(session, Rectangle.{viewport.x, viewport.y + 64.0, viewport.width, viewport.height - 64.0}, profile_key, Appearance.mode != 2)
-        if ButtonView.Button(.{.session = session, .props = Button.Props.{.key = 29002, .bounds = Rectangle.{viewport.x + 12.0, viewport.y + 8.0, 76.0, 44.0}, .label = Locale.Text("Back")}}) || profile_key == Input.KeyEscape { Account.Back(); Progress.poll_at = 0; Wardrobe.poll_at = 0 }
-        return 0
+    return 0
+}
+
+LeavePortalProfile :: () { Portal.BackProfile(); Progress.poll_at = 0 }
+LeaveAccountProfile :: () { Account.Back(); Progress.poll_at = 0; Wardrobe.poll_at = 0 }
+UpdateProfileAudio :: () {
+    #if #defined(PLATFORM_WEB) {
+        Audio.UpdateAudio(false, game.level, game.apples, game.death_ticks, game.transition_ticks, false)
     }
+}
+
+FrameKey :: (session: Session) -> s32 {
+    key: s32
+    #if #defined(WURM_PORTABLE) {
+        key = Timer.PressedKey()
+    } else {
+        key = TreeInput.KeyboardTake(session)
+    }
+    return key
+}
+
+PrepareGame :: (session: Session, viewport: Rectangle, frame_input: Input.FrameInputSnapshot, now: s64) -> s32 {
     PreferencesPump(now)
     Wardrobe.Pump(now, game.mode == MODE_PLAYING && !editor.playtest && game.death_ticks == 0 && game.transition_ticks == 0)
     if reward_serial != Rewards.toast_serial {
@@ -4017,18 +2662,13 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
         enemy_frame = cast(s32)((now / 110) % 4)
         glint_frame = cast(s32)((now / 33) % 1000000)
     }
-    key: s32
-    #if #defined(WURM_PORTABLE) {
-        key = Timer.PressedKey()
-    } else {
-        key = TreeInput.KeyboardTake(session)
-    }
-    if game.mode == MODE_LOCAL {
-        Audio.UpdateAudio(local_round.phase == Local.PLAYING || local_round.phase == Local.PAUSED, 0, 1, 0, 0)
-        Portal.Gameplay(local_round.phase == Local.PLAYING)
-        DrawLocal(session, viewport, key, now, frame_input)
-        return 0
-    }
+    key := FrameKey(session)
+    if game.mode == MODE_LOCAL { return key }
+    return HandleFrameKey(session, frame_input, key, now)
+}
+
+HandleFrameKey :: (session: Session, frame_input: Input.FrameInputSnapshot, initial_key: s32, now: s64) -> s32 {
+    key := initial_key
     if game.mode == MODE_PLAYING {
         turn := Touch.SingleTurnKey(frame_input, key)
         key = Touch.ShortcutKey(frame_input, key)
@@ -4060,37 +2700,19 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
             }
         }
     } else { HandleInput(key, now) }
-    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 1, .bounds = viewport, .fill = Appearance.Canvas()}})
-    // The stages screen is one full-bleed cover; every other mode carries the
-    // green icon bar across the top with the board letterboxed below it, so
-    // portrait and landscape both keep their proportions.
-    showing_bar := game.mode != MODE_STAGES && game.mode != MODE_LEVELS &&
-        game.mode != MODE_SETTINGS && game.mode != MODE_SHOP && game.mode != MODE_REWARDS &&
-        !(game.mode == MODE_CONTROLS && (controls_navigation.previous == MODE_STAGES || controls_navigation.previous == MODE_LEVELS)) &&
-        !(game.mode == MODE_EDITOR && editor_page != EDITOR_PAGE_EDIT)
-    bar_height: float32 = 0.0
-    if showing_bar { bar_height = ifx viewport.width < 520.0 then 104.0 else 72.0 }
-    if game.mode == MODE_EDITOR && showing_bar { bar_height = 42.0 }
-    hud := Rectangle.{viewport.x, viewport.y, viewport.width, bar_height}
-    available_height := viewport.height - bar_height
-    if available_height < 1.0 { available_height = 1.0 }
-    stage := BoardIn(Rectangle.{viewport.x, viewport.y + bar_height, viewport.width, available_height})
-    // Read the held pointer before simulation, so the next 25 ms step can
-    // already use this frame's direction. SwipeArea supplies captured contact;
-    // its release-only swipe result is deliberately unused.
-    contact: SwipeAreaResult
-    if frame_input.available && frame_input.focused && game.mode == MODE_PLAYING && !sound_popup && !Controls.Pad() && game.death_ticks == 0 && game.transition_ticks == 0 {
-        contact = SwipeArea(session, SwipeAreaProps.{.key = PLAY_STEERING_KEY, .bounds = stage,
-            .label = Locale.Text("Steer the worm"), .now = cast(float64)now / 1000.0,
-            .min_distance = 6.0})
-        // Losing capture while still pressed cancels, rather than releasing
-        // an unmoved gesture into a tap. Focus/navigation cancel likewise.
-        if !contact.down && frame_input.pointer.down { touch_steering = GameControls.GameSwipe.{} }
-        else {
-            direction := Touch.TouchDirection(*touch_steering, contact.down, contact.at_x, contact.at_y)
-            if direction >= 0 { Steer(direction) }
-        }
-    } else { touch_steering = GameControls.GameSwipe.{} }
+    return stage_key
+}
+
+// A lost pointer capture cancels a tap that has not moved yet.
+UpdateSwipe :: (contact: SwipeAreaResult, pointer_down: bool) {
+    if !contact.down && pointer_down { CancelSwipe(); return }
+    direction := Touch.TouchDirection(*touch_steering, contact.down, contact.at_x, contact.at_y)
+    if direction >= 0 { Steer(direction) }
+}
+
+CancelSwipe :: () { touch_steering = GameControls.GameSwipe.{} }
+
+AdvanceGame :: (now: s64) {
     lives_before := game.lives
     unused Step(*game, now)
     // Save the next unlocked level on completion, before loading its board.
@@ -4140,55 +2762,430 @@ Frame :: (session: Session, viewport: Rectangle) -> s32 {
     Audio.UpdateAudio(game.mode == MODE_PLAYING || game.mode == MODE_PAUSED || (game.mode == MODE_READY && Audio.was_playing),
         game.level, game.apples, game.death_ticks, game.transition_ticks, game.mode != MODE_READY)
     Portal.Gameplay(game.mode == MODE_PLAYING && game.death_ticks == 0 && game.transition_ticks == 0)
-    if game.mode == MODE_STAGES {
-        area := Rectangle.{viewport.x, viewport.y, viewport.width, viewport.height}
-        action := DrawTitle(session, area, stage_key)
-        if action == 3 { OpenLevels() }
-        else if action == 4 { OpenEditorHome() }
-        else if action == 5 { OpenLocalSetup() }
-        else if action != 0 { Play(now, action == 2) }
-    } else if game.mode == MODE_SHOP {
-        DrawShop(session, viewport)
-    } else if game.mode == MODE_SETTINGS {
-        DrawSettings(session, viewport)
-    } else if game.mode == MODE_REWARDS {
-        unused DrawTitle(session, viewport, 0, false)
-        DrawRewardsModal(session, viewport)
-    } else if game.mode == MODE_LEVELS {
-        DrawLevels(session, viewport, now)
-    } else if game.mode == MODE_CONTROLS {
-        if controls_navigation.previous == MODE_STAGES || controls_navigation.previous == MODE_LEVELS { unused DrawTitle(session, viewport, 0, false) }
-        else { DrawBoard(session, stage) }
-        DrawControls(session, viewport, now)
-    } else if game.mode == MODE_EDITOR {
-        area := Rectangle.{viewport.x, viewport.y + bar_height, viewport.width, available_height}
-        DrawEditor(session, area, now)
-    } else {
-        DrawBoard(session, stage)
-        if game.mode == MODE_PLAYING { DrawChallengeHud(session, stage) }
-        if game.mode == MODE_PLAYING && !Controls.Pad() && game.death_ticks == 0 && game.transition_ticks == 0 {
-            SwipeFeedback(session, SwipeFeedbackProps.{.key = 24010, .gesture = contact})
-        }
-        if game.mode == MODE_PLAYING && Controls.Pad() {
-            pad := DirectionPadView.DirectionPad(.{.session = session, .props = DirectionPad.Props.{.key = PLAY_STEERING_KEY,
-                .bounds = DirectionPad.DirectionPadBounds(Rectangle.{viewport.x, viewport.y + bar_height, viewport.width, available_height}),
-                .label = Locale.Text("Direction pad"), .now = cast(float64)now / 1000.0, .repeat_seconds = 0.08,
-                .floating = true, .disabled = game.death_ticks > 0 || game.transition_ticks > 0}})
-            if pad.step { Steer(pad.direction) }
-        }
-    }
-    if showing_bar { DrawTopBar(session, hud) }
-    if game.mode == MODE_READY { DrawLevelReady(session, stage) }
-    else if game.mode == MODE_PAUSED { Overlay(session, viewport, "Paused", "Your worm is waiting.") }
-    else if game.mode == MODE_DIED { Overlay(session, viewport, "Game over", "Another apple adventure?", game.score) }
-    else if game.mode == MODE_VICTORY { Overlay(session, viewport, "You did it!", "You reached the mountain!", game.score) }
-    if !Portal.Guest() && now < reward_until && (Rewards.toast_coins > 0 || Rewards.toast_dew > 0) {
-        toast := Rectangle.{viewport.x + (viewport.width - 200.0) / 2.0, viewport.y + 116.0, 200.0, 44.0}
-        unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 29990, .bounds = toast, .fill = Appearance.Surface(), .border = Appearance.Border(), .radius = 12.0}})
-        text: Vec(u8)
-        if Rewards.toast_coins > 0 { BuilderPrint(*text, "+%", CoinText(Rewards.toast_coins)) }
-        else { BuilderPrint(*text, "+% Dew", Rewards.toast_dew) }
-        GameText(session, 29991, BuilderFinish(text), Rectangle.{toast.x + 8.0, toast.y + 8.0, 184.0, 28.0}, 20, false, true)
-    }
-    return 0
 }
+
+ApplyTitleAction :: (action: s32, now: s64) {
+    if action == 3 { OpenLevels() }
+    else if action == 4 { OpenEditorHome() }
+    else if action == 5 { OpenLocalSetup() }
+    else if action != 0 { Play(now, action == 2) }
+}
+
+RewardToastText :: () -> string {
+    text: Vec(u8)
+    if Rewards.toast_coins > 0 { BuilderPrint(*text, "+%", CoinText(Rewards.toast_coins)) }
+    else { BuilderPrint(*text, "+% Dew", Rewards.toast_dew) }
+    return BuilderFinish(text)
+}
+
+BeginLocalFrame :: () {
+    Audio.UpdateAudio(local_round.phase == Local.PLAYING || local_round.phase == Local.PAUSED, 0, 1, 0, 0)
+    Portal.Gameplay(local_round.phase == Local.PLAYING)
+    BoardSize(COLUMNS, ROWS)
+}
+
+ui_integer: [21]u8;
+UiInteger :: (value: s32) -> string { return FormatInteger(cast(s64)value, ui_integer[:]) }
+EditorLevelNumber :: () -> string { return FormatInteger(cast(s64)StageNumber(editor.level), level_digits[:]) }
+EditorBrushNumber :: () -> string { return FormatInteger(cast(s64)editor.brush, brush_digits[:]) }
+EditorAppleNumber :: () -> string { return FormatInteger(cast(s64)editor.apples, apple_digits[:]) }
+
+HudLevelTotal :: () -> string {
+    total := FormatInteger(cast(s64)StageLevels(StageOf(game.level)), stage_digits[:])
+    stage_total[0] = #char "/"
+    stage_total[1] = #char " "
+    end := CopyInto(stage_total[:], 2, total)
+    stage_total[end] = 0
+    return TextUntilNul(stage_total[:])
+}
+HudLevelNumber :: () -> string { return FormatInteger(cast(s64)StageNumber(game.level), level_digits[:]) }
+HudApplesText :: () -> string { return FormatInteger(cast(s64)game.apples, apple_digits[:]) }
+HudScoreText :: () -> string { return FormatInteger(cast(s64)game.score, score_digits[:]) }
+PauseFromHud :: () { HandleInput(Input.KeyEscape, MonotonicMilliseconds()) }
+ToggleSoundPopup :: () { sound_popup = !sound_popup }
+CloseSoundPopup :: () { sound_popup = false }
+SoundVolume :: () -> s32 { return Audio.volume }
+SoundCanSetVolume :: () -> bool { return Audio.CanSetVolume() }
+SetSoundVolume :: (value: s32) {
+    Audio.SetVolume(value)
+    if Audio.volume > 0 && Audio.muted { Audio.ToggleMute() }
+    SaveSound()
+}
+
+// The left button paints, and the right button restores the original tile.
+DrawEditorBoard :: (session: Session, stage: Rectangle, pointer: Input.PointerFrame, secondary: Input.SecondaryPointerFrame) {
+    stage_of_level := StageOf(editor.level)
+    tiles := ART_SPRITES
+    editor_look := JourneyLookFor(stage_of_level)
+    DrawBoardFrame(session, stage, stage_of_level)
+
+    stroke := EditorInput.StrokeUpdate(*editor.stroke,pointer,secondary,stage)
+    scale := stage.width / (cast(float32)board_columns * 16.0)
+    if stroke != 0 {
+        cell_x := cast(s32)((pointer.x - stage.x) / (16.0 * scale))
+        cell_y := cast(s32)((pointer.y - stage.y) / (16.0 * scale))
+        if Inside(cell_x, cell_y) {
+            at := Index(cell_x, cell_y)
+            if (stroke & 1) != 0 {
+                if editor.brush == BRUSH_SMART_WALL {
+                    ApplyWallBrush(editor.board[:], cell_x, cell_y)
+                    editor.dirty = true
+                } else if editor.board[at] != cast(u8)editor.brush {
+                    ApplyFloorBrush(editor.board[:], cell_x, cell_y, cast(u8)editor.brush)
+                    editor.dirty = true
+                }
+            }
+            if (stroke & 2) != 0 {
+                if editor.objects[at] != 0 {
+                    editor.objects[at] = 0
+                    editor.dirty = true
+                } else {
+                    default_board: [CELLS]u8
+                    Custom.DefaultBoard(editor.level,default_board[:],editor.turned)
+                    original := default_board[at]
+                    if editor.board[at] != original {
+                        editor.board[at] = original
+                        editor.dirty = true
+                    }
+                }
+            }
+        }
+    }
+
+    DrawLandscape(session, 5000, stage, editor.board[:], board_columns, board_rows, stage_of_level, false)
+    for y: 0..board_rows - 1 {
+        for x: 0..board_columns - 1 {
+            at := Index(x, y)
+            kind := cast(s32)(editor.board[at] & 127) - 39
+            if kind >= 1 && kind <= 6 {
+                Sprite(session, 6200 + cast(u64)at, stage, Point.{cast(s32)x * 16 + 8, cast(s32)y * 16 + 8},
+                    Rectangle.{cast(float32)(kind - 1) * 16.0, 32.0, 16.0, 16.0}, tiles)
+            }
+        }
+    }
+    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 8190, .bounds = stage,
+        .border = editor_look.paper, .radius = 2.0}})
+    // The fixed entrance and exit the game carves at runtime, marked so a
+    // level is never drawn without its way in and out. These keys sit below
+    // the canvas tile range, which starts at 5000.
+    gate_x := stage.x + cast(float32)(board_columns / 2 - 1) * 16.0 * scale
+    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 4998, .bounds = Rectangle.{gate_x,
+        stage.y + cast(float32)(board_rows - 1) * 16.0 * scale, 48.0 * scale, 16.0 * scale},
+        .fill = Color.{90, 220, 120, 70}}})
+    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 4999, .bounds = Rectangle.{gate_x,
+        stage.y, 48.0 * scale, 16.0 * scale}, .fill = Color.{240, 90, 90, 70}}})
+    if !pointer.down && !secondary.down && Input.PointInBounds(pointer.x, pointer.y, stage) {
+        hover_x := cast(s32)((pointer.x - stage.x) / (16.0 * scale))
+        hover_y := cast(s32)((pointer.y - stage.y) / (16.0 * scale))
+        if Inside(hover_x, hover_y) {
+            left := Snap(stage.x + cast(float32)hover_x * 16.0 * scale)
+            top := Snap(stage.y + cast(float32)hover_y * 16.0 * scale)
+            unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 4997,
+                .bounds = Rectangle.{left, top, Snap(stage.x + cast(float32)(hover_x + 1) * 16.0 * scale) - left,
+                    Snap(stage.y + cast(float32)(hover_y + 1) * 16.0 * scale) - top},
+                .fill = Color.{255, 255, 255, 60}}})
+        }
+    }
+
+}
+
+EditorTitleWidth :: () -> float32 {
+    return ifx ART_EDITOR_TITLE[ART_EDITOR_TITLE.count - 10:] == "-small.png" then 768.0 else 1536.0
+}
+CanOpenEditorAddon :: () -> bool {
+    #if #defined(WURM_PORTABLE) {
+        return !EditorApp() && Controls.HostSupports("app-navigation")
+    }
+    return false
+}
+OpenEditorAddon :: () {
+    #if #defined(WURM_PORTABLE) {
+        EditorSave()
+        if !editor.save_failed { unused Timer.Service("apps.navigation", "xyz.waozi.wurm-editor") }
+    }
+}
+EditorShowChanges :: () { changes_armed = -1; editor_page = EDITOR_PAGE_CHANGES }
+EditorCommunityAvailable :: () -> bool {
+    #if #defined(WURM_CRAZYGAMES) {
+        return Account.SharingAvailable()
+    }
+    return true
+}
+EditorResumeLabel :: () -> string {
+    if !editor_board_open || !(ifx editor.own then editor.own_index < Own.own_level_count else EditorLevelOpen(editor.level)) { return "" }
+    at := CopyInto(editor_continue[:], 0, Locale.Text("Continue editing"))
+    at = CopyInto(editor_continue[:], at, " · ")
+    if editor.own {
+        at = CopyInto(editor_continue[:], at, TextUntilNul(Own.own_levels[editor.own_index].name[:]))
+    } else {
+        digits: [21]u8
+        at = CopyInto(editor_continue[:], at, FormatInteger(cast(s64)(editor.level + 1), digits[:]))
+    }
+    editor_continue[at] = 0
+    return TextUntilNul(editor_continue[:])
+}
+EditorOpenHomePage :: () { editor_page = EDITOR_PAGE_HOME }
+EditorMineBack :: () { mine_name.focused = false; EditorOpenHomePage() }
+EditorBackToMine :: () { editor_page = EDITOR_PAGE_MINE }
+EditorMineCreate :: () { if EditorNewCollection() { mine_name.focused = true } }
+EditorBrowseCollections :: () {
+    mine_name.focused = false
+    unused Own.OwnRefresh()
+    mine_list = true
+    mine_scroll = 0
+}
+EditorFinishRename :: () {
+    mine_name.focused = false
+    Own.OwnRename(TextView(mine_name.bytes[0:mine_name.length]))
+    if !Own.OwnSave() { editor_notice = "Your levels could not be saved." }
+}
+EditorOpenShare :: () {
+    mine_name.focused = false
+    share_choice = Own.own_visibility
+    share_notice = ""
+    editor_page = EDITOR_PAGE_SHARE
+}
+EditorChooseCollection :: () {
+    chosen := mine_chosen
+    mine_chosen = -1
+    if chosen >= 0 && Own.OwnOpen(TextUntilNul(Own.own_collections[chosen].record[:])) { EditorCollectionOpened() }
+}
+EditorApplyMineAction :: (now: s64) {
+    action := mine_action
+    target := mine_target
+    mine_action = 0
+    mine_target = -1
+    if action == 1 { EditorOpenOwn(target) }
+    else if action == 2 { EditorOpenOwn(target); EditorPlaytest(now) }
+    else if action == 3 || action == 4 {
+        mine_armed = -1
+        if Own.OwnMove(target, ifx action == 3 then -1 else 1) {
+            if editor.own && editor.own_index == target { editor.own_index += ifx action == 3 then -1 else 1 }
+            else if editor.own && editor.own_index == target + (ifx action == 3 then -1 else 1) { editor.own_index = target }
+            if !Own.OwnSave() { editor_notice = "Your levels could not be saved." }
+        }
+    } else if action == 5 {
+        if mine_armed != target { mine_armed = target; return }
+        mine_armed = -1
+        Own.OwnRemove(target)
+        if editor.own {
+            if editor.own_index == target { editor_board_open = false; editor.own = false }
+            else if editor.own_index > target { editor.own_index -= 1 }
+        }
+        if !Own.OwnSave() { editor_notice = "Your levels could not be saved." }
+    } else if action == 6 {
+        if mine_armed != -2 { mine_armed = -2; return }
+        mine_armed = -1
+        if Own.OwnDelete() {
+            own_open = false
+            if editor.own { editor_board_open = false; editor.own = false }
+            unused Own.OwnRefresh()
+            mine_list = true
+        } else { editor_notice = "Your levels could not be saved." }
+    }
+}
+MineTitle :: () -> string { return TextUntilNul(Own.own_title[:]) }
+EditorShareWaiting :: () -> bool { return Sharing.share_kind != Sharing.SHARE_IDLE }
+EditorSharePublished :: () -> bool { return TextUntilNul(Own.own_publication[:]) != "" }
+EditorShareValue :: (index: s32) -> s32 {
+    values: [3]s32 = .[Collections.COLLECTION_PRIVATE, Collections.COLLECTION_FRIENDS, Collections.COLLECTION_PUBLIC]
+    return values[index]
+}
+EditorShareSelect :: (value: s32) { share_choice = value; share_notice = "" }
+EditorShareApply :: (now: s64) {
+    if share_choice == Collections.COLLECTION_PRIVATE {
+        EditorShareStarted(Sharing.ShareUnpublish(), "Sharing…", now)
+    } else {
+        title: [160]u8
+        title[CopyInto(title[:], 0, TextUntilNul(Own.own_title[:]))] = 0
+        EditorShareStarted(Sharing.SharePublish(TextUntilNul(title[:]), share_choice), "Sharing…", now)
+    }
+}
+EditorCommunityBack :: () { community_query.focused = false; EditorOpenHomePage() }
+EditorCommunitySearch :: (now: s64) {
+    community_query.focused = false
+    community_scroll = 0
+    EditorShareStarted(Sharing.ShareFind(TextView(community_query.bytes[0:community_query.length])), "Searching…", now)
+}
+EditorCommunityFetch :: (now: s64) {
+    chosen := community_chosen
+    community_chosen = -1
+    if chosen >= 0 { EditorShareStarted(Sharing.ShareFetch(chosen), "Adding…", now) }
+}
+EditorResetChange :: () {
+    reset := changes_reset
+    changes_reset = -1
+    if reset >= 0 {
+        portrait: bool
+        level := EditorChangeAt(reset, *portrait)
+        unused Custom.ClearCustomLevel(level, portrait)
+        changes_armed = -1
+        if EditorChangeCount() == 0 { editor_page = EDITOR_PAGE_HOME }
+    }
+}
+EditorApplyStage :: () {
+    chosen := editor_stage_chosen
+    editor_stage_chosen = -1
+    if chosen >= 0 && editor_pick == EDITOR_PICK_BLANK { EditorNewOwn(chosen, -1) }
+    else if chosen >= 0 { EditorOpenStage(chosen) }
+}
+EditorSelectStage :: (stage: s32) { editor_stage = stage }
+EditorStageCurrent :: (level: s32) -> bool { return editor_board_open && level == editor.level }
+EditorStageEdits :: (level: s32) -> bool { return Custom.HasCustomLevel(level, editor.turned) }
+EditorSelectLevel :: (level: s32) {
+    EditorSave()
+    editor.browsing = false
+    if editor_pick == EDITOR_PICK_TEMPLATE { EditorNewOwn(StageOf(level), level) }
+    else { OpenEditor(level) }
+}
+EditorBlockages :: () -> s32 { return LevelBlockages(editor.board[:]) }
+EditorResetPress :: () {
+    if editor.reset_armed { EditorReset() }
+    else { editor.reset_armed = true }
+}
+EditorBrushChoose :: (value: s32) { editor.brush = value }
+
+LocalSetupEditing :: () -> bool {
+    for id: 0..local_players - 1 { if local_names[id].focused { return true } }
+    return false
+}
+LocalSetPlayers :: (count: s32) { local_players = count }
+LocalCheckSkin :: (id: s32) { if !LocalSkinFree(id, local_skins[id]) { local_skins[id] = 0 } }
+LocalSkin :: (id: s32) -> s32 { return local_skins[id] }
+local_player_text: [48]u8;
+LocalDisplayName :: (id: s32) -> string { return LocalPlayerText(id, local_player_text[:]) }
+LocalPlaceholder :: (id: s32) -> string {
+    digits: [21]u8
+    at := CopyInto(local_player_text[:], 0, Locale.Text("Player"))
+    at = CopyInto(local_player_text[:], at, " ")
+    at = CopyInto(local_player_text[:], at, FormatInteger(cast(s64)(id + 1), digits[:]))
+    local_player_text[at] = 0
+    return TextUntilNul(local_player_text[:])
+}
+LocalStart :: (now: s64) { unused Local.Start(*local_round, local_players, now, cast(u32)(now & 4294967295)) }
+LocalPause :: () { local_round.phase = Local.PAUSED }
+LocalResume :: (now: s64) { local_round.phase = Local.PLAYING; local_round.next_step = now + 44 }
+AdvanceLocal :: (input: Input.FrameInputSnapshot, key: s32, now: s64) {
+    shortcut := Touch.ShortcutKey(input, key)
+    if Touch.MovementKey(shortcut, true) { shortcut = 0 }
+    LocalKey(shortcut, now)
+    // Each player's observed press/repeat is independent; consuming one UI
+    // key must not hide another player's turn in the same frame.
+    if local_round.phase == Local.PLAYING {
+        for turn: cast(s32)1..511 {
+            if Touch.TurnKey(input, turn, true) { unused Local.Input(*local_round, turn) }
+        }
+    }
+    Local.Advance(*local_round, now)
+}
+DrawLocalBoard :: (session: Session, stage: Rectangle) {
+    local_look := JourneyLookFor(0)
+    DrawBoardFrame(session, stage, 0)
+    local_board: [COLUMNS * ROWS]u8
+    for y: 0..ROWS - 1 {
+        for x: 0..COLUMNS - 1 {
+            tile: s32 = ifx x == 0 || x == COLUMNS - 1 || y == 0 || y == ROWS - 1 then 20 else 0
+            if y == ROWS - 1 {
+                for id: 0..local_round.count - 1 {
+                    column := COLUMNS * (cast(s32)id + 1) / (local_round.count + 1)
+                    // An open entrance has rock posts beside it, as in a level.
+                    if local_round.players[id].worm[local_round.players[id].length - 1].y >= (ROWS - 1) * 16 {
+                        if x == column { tile = 0 }
+                        else if x == column - 1 || x == column + 1 { tile = 21 }
+                    }
+                }
+            }
+            local_board[y * COLUMNS + x] = cast(u8)tile
+        }
+    }
+    DrawLandscape(session, 31200, stage, local_board[:], COLUMNS, ROWS, 0, false)
+    unused BoxView.Box(.{.session = session, .props = Box.Props.{.key = 32990, .bounds = stage,
+        .border = local_look.paper, .radius = 2.0}})
+    DrawObjectAura(session, 32992, stage, local_round.apple, 10.5, Color.{238, 76, 60, 255})
+    Sprite(session, 33000, stage, local_round.apple, Rectangle.{0.0,112.0,16.0,16.0}, ART_SPRITES, 23.0)
+    for id: 0..local_round.count - 1 {
+        player := *local_round.players[id]
+        if !player.alive { continue }
+        DrawWormTube(session, cast(u64)(500000 + id * 5000), stage, player.worm[:], player.length,
+            ColorFromPacked(LocalColour(id)), 255, stage.width / 640.0)
+        index := player.length - 1
+        while index > 0 {
+            DrawLocalPiece(session, cast(u64)(34000 + id * 1100 + index), stage, player.worm[index], cast(s32)id,
+                false, player.direction, 115)
+            index -= 3
+        }
+        DrawLocalPiece(session, cast(u64)(34000 + id * 1100), stage, player.worm[0], cast(s32)id, true, player.direction)
+    }
+}
+
+RewardsShowsSignIn :: () -> bool {
+    #if #defined(WURM_PORTABLE) || #defined(WURM_CRAZYGAMES) {
+        return false
+    } else {
+        return !Rewards.SignedIn()
+    }
+}
+CloseRewards :: () { game.mode = MODE_STAGES }
+RewardDayDew :: (day: s32) -> s32 {
+    #if #defined(WURM_CRAZYGAMES) {
+        return 0
+    } else {
+        return Rewards.DayDew(day)
+    }
+}
+RewardDayLabel :: (index: s32, narrow: bool) -> string {
+    // The week's days by number; a narrow card shows the number alone.
+    digits: [21]u8
+    number := FormatInteger(cast(s64)(index + 1), digits[:])
+    // Each language places the number at its "%".
+    pattern := ifx narrow then "%" else Locale.Text("Day %")
+    at: s32 = 0
+    for byte: pattern {
+        if byte == #char "%" { at = CopyInto(reward_day_label[index][:], at, number) }
+        else if at < 31 { reward_day_label[index][at] = byte; at += 1 }
+    }
+    reward_day_label[index][at] = 0
+    return TextUntilNul(reward_day_label[index][:])
+}
+
+shop_cost: [32]u8;
+ShopDewPrice :: (id: s32) -> string {
+    if !DewFormat(ShopModel.GameShopPrice(id), DewUnits, shop_cost[:]) { return "" }
+    return TextUntilNul(shop_cost[:])
+}
+ShopPackPrice :: (pack: s32) -> string {
+    unused DewFormat(ShopModel.CoinPackPrice(pack), DewUnits, shop_cost[:])
+    return TextUntilNul(shop_cost[:])
+}
+ShopNeedsSignIn :: (status: string) -> bool { return Progress.owner[0] == 0 || status == "signin" }
+ShopMountainsConfirmSet :: (value: bool) { shop_mountains_confirm = value }
+ShopMountainsBuy :: (signin: bool) {
+    if !shop_mountains_confirm { shop_mountains_confirm = true }
+    else if signin { Account.OpenProfile() }
+    else { unused Account.Service("entity.game-shop", ShopModel.GameShopProduct(9)); Wardrobe.poll_at = 0 }
+}
+ShopPackChoose :: (pack: s32) { buy_pack = pack; pack_from = -1 }
+ShopPackCancel :: () { buy_pack = 0; pack_from = -1 }
+ShopPackCompleted :: (coins: s32) -> bool { return pack_from >= 0 && Rewards.bought_coins >= pack_from + coins }
+ShopPackFrom :: () -> s32 { return pack_from }
+ShopPackState :: () -> string {
+    state := TextUntilNul(Wardrobe.status[:])
+    if pack_grace > 0 { pack_grace -= 1; state = "pending" }
+    if pack_from >= 0 && (state == "failed" || state == "insufficient" || state == "signin") { pack_from = -1 }
+    return state
+}
+ShopPackBuy :: (signin: bool) {
+    if signin { Account.OpenProfile(); return }
+    pack_from = Rewards.bought_coins
+    request := ifx buy_pack == 1 then "coins:1" else ifx buy_pack == 2 then "coins:2" else "coins:3"
+    unused Account.Service("entity.game-shop", request)
+    // The wardrobe's status is from before this request until it polls.
+    pack_grace = 3
+}
+ShopPackTopUp :: () { buy_pack = 0; shop_tab = SHOP_DEW; Account.ShowDew() }
+
+PlayMountains :: () { unused PlaySelected(160, MonotonicMilliseconds()) }
+
+EditorFloorPalette :: () -> []PaletteEntry { return floor_entries[:] }
+EditorWallPalette :: () -> []PaletteEntry { return wall_entries[:] }
+EditorEnemyPalette :: () -> []PaletteEntry { return enemy_entries[:] }

@@ -1,6 +1,6 @@
 """Build Wurm's downloadable game and legacy editor in this repository.
 
-    build-queue -- python3 tools/build_portable.py
+    python3 tools/build_portable.py
 
 No signing, publication, version changes or host-side game compilation.
 """
@@ -67,7 +67,7 @@ def main():
     compiler_root = package('ziran')
     compiler = compiler_root / 'build/bin/ziran'
     dependencies = {name: package(name) for name in ('apps', 'entity', 'game2d', 'mingcute')}
-    source_files = sorted((ROOT / 'src').rglob('*.zi')) + [ROOT / 'catalog.json', ROOT / 'editor/catalog.json']
+    source_files = sorted(path for path in (ROOT / 'src').rglob('*') if path.suffix in ('.zi', '.tsx')) + [ROOT / 'catalog.json', ROOT / 'editor/catalog.json']
     source_hashes = {str(path.relative_to(ROOT)): digest(path) for path in source_files}
     tool = ROOT / 'build/portable-assets'
     run([compiler, 'build', '--target=c', '--exe', '--root', ROOT / 'tools',
@@ -147,7 +147,7 @@ def main():
                                   for path in (bundle, OUT / (name + '-resources.json'), preview, OUT / (name + '-catalog.json'))]})
         print('Built', bundle, flush=True)
     assert all(digest(ROOT / path) == value for path, value in source_hashes.items()), 'sources changed during packaging; rerun'
-    receipt = {'command': 'build-queue -- python3 tools/build_portable.py', 'source_sha256': source_hashes,
+    receipt = {'command': 'python3 tools/build_portable.py', 'source_sha256': source_hashes,
                'compiler_sha256': digest(compiler), 'packages': {name: str(path) for name, path in dependencies.items()},
                'apps': records}
     write_json(ROOT / 'work/arcade-entry/portable-receipt.json', receipt)

@@ -128,7 +128,7 @@ RewardReminder :: () -> bool {
     if !Test("reward_reminder_test", "reward-reminder-test", accounts[:], "", none[:]) { return false }
     if !Test("reward_reminder_hosted_test", "reward-reminder-hosted-test", hosted[:], "", none[:]) { return false }
     bundle: [15]string = .["bundle", "--project", "--root", "tests", "--define", "WURM_PORTABLE",
-    "--define", "KRYON_HOSTED_UI", "--bind-host", "reward_reminder_hosted_test",
+    "--define", "KRYON_HOSTED_UI", "--bind-host", "root/reward_reminder_hosted_test",
     "--entry", "reward_reminder_hosted_test:main", "-o", "build/reward-reminder-hosted-test/test.zx",
     "tests/reward_reminder_hosted_test.zi"]
     if !Ziran(bundle[:], none[:]) { return false }
@@ -395,6 +395,6 @@ main :: (argc: s32, argv: **u8) -> s32 {
     desktop: [2]string = .["build", "desktop"]
     probe: [2]string = .["build", "modal-test"]
     if !Ziran(desktop[:], none[:]) || !Ziran(probe[:], none[:]) { return Fail("desktop builds") }
-    print("Apfelwurm local tests passed; GitHub CI is separate.\n")
+    print("Apfelwurm local tests passed; Gitea CI is separate.\n")
     return 0
 }

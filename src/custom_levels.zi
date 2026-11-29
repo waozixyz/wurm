@@ -13,6 +13,9 @@ Mirror :: #import, file "board_orientation.zi";
     Storage :: #import "portable_runtime";
     #import "portable_levels"
     LevelDirectory :: () -> string { return "campaign-" }
+} else #if TARGET == .ZX {
+    Storage :: #import, file "zx_records.zi";
+    LevelDirectory :: () -> string { return "campaign-levels/" }
 } else {
     #import, file "level_directory.zi";
     File :: #import "std/file_linux";
@@ -21,7 +24,7 @@ Originals :: #import, file "original_levels.zi";
 #import "std/number_text"
 #import "std/text_buffer"
 
-#if !#defined(WURM_PORTABLE) {
+#if !#defined(WURM_PORTABLE) && TARGET != .ZX {
     #import "std/environment_linux"
 }
 
@@ -107,7 +110,7 @@ CustomSetRoot :: (path: string) -> bool {
 }
 
 ApplyEnvironmentRoot :: () {
-    #if !#defined(WURM_PORTABLE) {
+    #if !#defined(WURM_PORTABLE) && TARGET != .ZX {
     value := EnvironmentText("WURM_LEVEL_DIR")
     if value == "" { return }
     length: s32 = 0
@@ -166,6 +169,10 @@ EnsureLoaded :: () {
             size = Storage.ReadLevel(LevelPath(level, ".dat", portrait), bytes[:])
             personal = size >= 0
             if size < 0 && !portrait { size = BundledLevel(level, bytes[:]) }
+            read = size
+        } else #if TARGET == .ZX {
+            size = Storage.ReadLevel(LevelPath(level, ".dat", portrait), bytes[:])
+            personal = size >= 0
             read = size
         } else {
         file := File.OpenRead(LevelPath(level, ".dat", portrait))
@@ -438,7 +445,7 @@ SaveCustomLevel :: (level: s32, board: []u8, objects: []u8, apples: s32, portrai
     if DataIsActive() {
         if !Portal.WriteByteRecord(RecordName(level, portrait), bytes[:]) { return false }
     } else {
-    #if #defined(WURM_PORTABLE) {
+    #if #defined(WURM_PORTABLE) || TARGET == .ZX {
         if !Storage.WriteLevel(LevelPath(level, ".dat", portrait), bytes[:]) { return false }
     } else {
     unused File.CreateDirectory(RootText())
@@ -496,7 +503,7 @@ ClearCustomLevel :: (level: s32, portrait: bool = false) -> bool {
         if !Portal.WriteByteRecord(RecordName(level, portrait), empty[:]) { return false }
     } else {
     if !custom_present[slot] { return true }
-    #if #defined(WURM_PORTABLE) {
+    #if #defined(WURM_PORTABLE) || TARGET == .ZX {
         if !Storage.RemoveLevel(LevelPath(level, ".dat", portrait)) { return false }
     } else {
         if !File.RemoveFile(LevelPath(level, ".dat", portrait)) { return false }

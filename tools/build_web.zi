@@ -1,4 +1,4 @@
-// Builds the same native Wurm game for wurm.waozi.xyz with Canvas2D and
+// Builds the same Wurm game for wurm.waozi.xyz with WebGL2 and
 // Wasm into build/web; deployment is separate. Emscripten's emcc and its
 // file packager come from EMCC or ~/emsdk. With crazygames it builds the
 // guest-only portal copy into build/crazygames/web instead and packs it as
@@ -108,28 +108,23 @@ BuildWeb :: (portal: bool, driver: bool = false) -> bool {
     unused RemoveTree(ir); unused RemoveTree(code)
     if portal || driver { unused RemoveTree(out) }
     if !CreateDirectories(out) || !CreateDirectories(ir) || !CreateDirectories(code) { return Fail("cannot create build folders") }
-    host := JoinPath(kryon, "src/backend/canvas_run.zi")
     raster := JoinPath(kryon, "src/backend/canvas_raster.zi")
-    binding: Vec(u8)
-    BuilderPrint(*binding, "%_frame_entry:ProjectFrame=app:Frame", PathName(kryon))
-    entry: Vec(u8)
-    BuilderPrint(*entry, "%_canvas_run:main", PathName(kryon))
+    entry := "portable_main:main"
     emit: Vec(string)
     VecPush(emit, "ziran"); VecPush(emit, "ir")
     if Locked() { VecPush(emit, "--locked") }
     if driver { VecPush(emit, "--define"); VecPush(emit, "KRYON_TEST_DRIVER") }
     // PLATFORM_WEB selects application policy, not Ziran's target. Freeze the
-    // web OS and wasm32 data model in both saved IR and generated C. Name the
-    // dependency host's application capability explicitly so a clean project
-    // graph includes the Wurm frame provider as well as the canvas runner.
-    rest: [19]string = .["--project", "--target=c", "--target-os", "web", "--target-cpu", "wasm32",
+    // web OS and wasm32 data model in both saved IR and generated C. App.Run
+    // selects the web frame loop; the raster contributes its Canvas adapters.
+    rest: [16]string = .["--project", "--target=c", "--target-os", "web", "--target-cpu", "wasm32",
         "--define", "PLATFORM_WEB", "--define", ifx portal then "WURM_CRAZYGAMES" else "WURM_ACCOUNTS",
-        "--bind", BuilderFinish(binding), "--entry", BuilderFinish(entry), "-o", ir, host, raster, "src/app.zi"]
+        "--entry", entry, "-o", ir, raster, "src/portable_main.tsx"]
     for rest { VecPush(emit, it) }
     if !Steps(VecSlice(emit, 0, emit.count)) { return Fail("Ziran IR failed") }
     lower: Vec(string)
-    head: [9]string = .[JoinPath(compiler, "build/bin/zi2c"), "--target-os", "web", "--target-cpu", "wasm32",
-        "--define", "PLATFORM_WEB", "--root", ir]
+    head: [12]string = .[JoinPath(compiler, "build/bin/zi2c"), "--target-os", "web", "--target-cpu", "wasm32",
+        "--define", "PLATFORM_WEB", "--emit-main", "--entry", entry, "--root", ir]
     for head { VecPush(lower, it) }
     if driver { VecPush(lower, "--define"); VecPush(lower, "KRYON_TEST_DRIVER") }
     VecPush(lower, "-o")

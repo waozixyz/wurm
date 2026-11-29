@@ -1,5 +1,6 @@
 // Exercise the real Wurm frame and Entity provider with private local data.
 App :: #import, file "../src/app.zi";
+Ui :: #import, file "../src/app_ui.tsx";
 Game :: #import, file "../src/game.zi";
 Account :: #import, file "../src/account.zi";
 Progress :: #import, file "../src/progress.zi";
@@ -42,7 +43,7 @@ Draw :: (session: Session, width: float32, height: float32, pressed: s32 = 0) {
     bounds := Rectangle.{0.0, 0.0, width, height}
     PixmapBegin(cast(u32)PixmapBackground)
     Expect(cast(s32)BeginFrame(session, 1, bounds) == 0, "begin account frame")
-    Expect(App.Frame(session, bounds) == 0, "compose account frame")
+    Expect(Ui.Frame(session, bounds) == 0, "compose account frame")
     Expect(cast(s32)EndFrame(session) == 0, "finish account frame")
 }
 HasLabel :: (session: Session, key: u64, label: string) -> bool {

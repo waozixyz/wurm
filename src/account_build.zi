@@ -53,11 +53,11 @@ BuildProfile :: () -> string {
     unused CreateDirectories("build/profile")
     root := JoinPath(entity, "src")
     assets: Vec(u8); BuilderPrint(*assets, "assets=%/assets", entity)
-    source := JoinPath(root, "entity.zi")
+    source := JoinPath(root, "entity_ui.tsx")
     absolute_output := JoinPath(ResolvePath("build/profile"), "entity.zx")
     arguments: [14]string = .[JoinPath(compiler, "build/bin/ziran"), "bundle", "--project", "--root", root,
         "--define", "KRYON_HOSTED_UI", "--asset-dir", BuilderFinish(assets),
-        "--entry", "entity:Main", "-o", absolute_output, source]
+        "--entry", "entity_ui:main", "-o", absolute_output, source]
     text, ok := Step(arguments[:], false, no_extra[:], entity)
     return ifx ok then output else ""
 }

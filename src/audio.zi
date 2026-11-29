@@ -1,11 +1,19 @@
 // Wurm score, phrase scheduler and mixer over the standard PCM stream.
 #import "kryon/session"
-File :: #import "std/file_linux";
 Output :: #import, file "audio_output.zi";
 #import, file "audio_volume.zi";
 #import, file "audio_score.zi";
-#if #defined(ANDROID_BUILD) {
+#if TARGET == .ZX {
+    Assets :: #import "std/guest_assets";
+    ReadPcmAsset :: (path: string) -> string {
+        data, found := Assets.AssetFind(path)
+        return ifx found then data else ""
+    }
+} else #if #defined(ANDROID_BUILD) {
     Assets :: #import "kryon/app_asset";
+    ReadPcmAsset :: (path: string) -> string { return Assets.ReadAppAsset(path) }
+} else {
+    File :: #import "std/file_linux";
 }
 
 sink: Output.PcmSink;
@@ -21,7 +29,16 @@ SetVolume :: (value: s32) {
     if device != 0 { ClearOutput() }
 }
 effects: [4]Effect;
-MusicStream :: struct { file: File.FileHandle; data: string; bytes: s64; position: s64; track: s32; }
+MusicStream :: struct {
+    #if TARGET == .ZX || #defined(ANDROID_BUILD) {
+        data: string;
+    } else {
+        file: File.FileHandle;
+    }
+    bytes: s64;
+    position: s64;
+    track: s32;
+}
 music: [2]MusicStream;
 music_current: s32;
 music_incoming: s32 = -1;
@@ -62,17 +79,19 @@ SignedSample :: (low: u8, high: u8) -> s32 {
     return value
 }
 
-#if #defined(ANDROID_BUILD) {
+#if TARGET == .ZX || #defined(ANDROID_BUILD) {
     LoadEffect :: (index: s32, path: string) {
-        data := Assets.ReadAppAsset(path)
-        defer Assets.FreeAppAsset(data)
+        data := ReadPcmAsset(path)
+        #if #defined(ANDROID_BUILD) {
+            defer Assets.FreeAppAsset(data)
+        }
         if data.count > 65536 { return }
         for at: 0..data.count - 1 { effects[index].bytes[at] = data[at] }
         effects[index].count = cast(s32)data.count
     }
 
     OpenMusic :: (stream: *MusicStream, track: s32) -> bool {
-        stream.data = Assets.ReadAppAsset(MusicPath(track))
+        stream.data = ReadPcmAsset(MusicPath(track))
         stream.bytes = stream.data.count
         stream.track = track
         stream.position = 0
@@ -89,7 +108,9 @@ SignedSample :: (low: u8, high: u8) -> s32 {
     }
 
     CloseStream :: (stream: *MusicStream) {
-        Assets.FreeAppAsset(stream.data)
+        #if #defined(ANDROID_BUILD) {
+            Assets.FreeAppAsset(stream.data)
+        }
         stream.data = ""
         stream.bytes = 0
     }

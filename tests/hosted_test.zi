@@ -15,6 +15,7 @@ Apps :: #import "apps/node_types";
 #import "std/c_string"
 Portable :: #import, file "../src/portable.zi";
 App :: #import, file "../src/app.zi";
+Ui :: #import, file "../src/app_ui.tsx";
 Game :: #import, file "../src/game.zi";
 Local :: #import, file "../src/multiplayer.zi";
 Account :: #import, file "../src/account.zi";
@@ -213,7 +214,7 @@ Click :: (label: string) {
 NameFrame :: (session: Session, field: *App.NameField, input: TextField.Input, limit: s32 = 60) -> bool {
     field_input = input
     Expect(cast(s32)BeginFrame(session, 1, Rectangle.{0.0, 0.0, 400.0, 150.0}) == 0, "name frame starts")
-    committed := App.DrawNameField(session, field, 908, Rectangle.{10.0, 10.0, 160.0, 52.0}, "Collection name", limit)
+    committed := Ui.NameField(session, field, 908, Rectangle.{10.0, 10.0, 160.0, 52.0}, "Collection name", limit)
     Expect(field.state.bytes.count == 0, "name state retains no local or moved buffer view")
     Expect(cast(s32)EndFrame(session) == 0, "name frame paints after edit application")
     return committed
@@ -296,17 +297,17 @@ NameFields :: () {
     session = SessionOpen()
     field_input = .{}
     unused BeginFrame(session, 1, .{0.0, 0.0, 844.0, 390.0})
-    App.DrawEditorMine(session, .{0.0, 0.0, 844.0, 390.0}, 0)
+    Ui.EditorMineScreen(session, .{0.0, 0.0, 844.0, 390.0}, 0)
     unused EndFrame(session)
     App.mine_name.focused = true
     field_input = .{.focus = true, .select_all = true, .text = "Renamed é"}
     unused BeginFrame(session, 1, .{0.0, 0.0, 844.0, 390.0})
-    App.DrawEditorMine(session, .{0.0, 0.0, 844.0, 390.0}, 0)
+    Ui.EditorMineScreen(session, .{0.0, 0.0, 844.0, 390.0}, 0)
     unused EndFrame(session)
     Expect(TextView(App.mine_name.bytes[:App.mine_name.length]) == "Renamed é" && TextUntilNul(Own.own_title[:]) == "Original" && name_saves == 0, "typed collection draft does not save as Enter")
     field_input = .{.commit = true}
     unused BeginFrame(session, 1, .{0.0, 0.0, 844.0, 390.0})
-    App.DrawEditorMine(session, .{0.0, 0.0, 844.0, 390.0}, 0)
+    Ui.EditorMineScreen(session, .{0.0, 0.0, 844.0, 390.0}, 0)
     unused EndFrame(session)
     Expect(name_saves == 1 && !App.mine_name.focused && TextUntilNul(Own.own_title[:]) == "Renamed é", "Enter commits and saves collection name once")
     Own.OwnRename("temporary")

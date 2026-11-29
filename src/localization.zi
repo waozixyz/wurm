@@ -3,7 +3,11 @@
 #if #defined(PLATFORM_WEB) {
     #import "std/web"
 } else #if !#defined(WURM_PORTABLE) {
-    #import "std/environment_linux"
+    #if TARGET == .ZX {
+        Process :: #import "std/guest_process";
+    } else {
+        #import "std/environment_linux"
+    }
 }
 language: [3]u8;
 ready: bool;
@@ -22,7 +26,12 @@ Detect :: () {
         SetLanguage(TextUntilNul(bytes[:]))
         WebEnd(scope)
     } else #if !#defined(WURM_PORTABLE) {
-        value := EnvironmentText("LANG")
+        value: string
+        #if TARGET == .ZX {
+            value = Process.Environment("LANG")
+        } else {
+            value = EnvironmentText("LANG")
+        }
         if value != "" { SetLanguage(value) }
     }
 }

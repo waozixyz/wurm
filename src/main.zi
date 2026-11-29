@@ -2,6 +2,7 @@
 // pixels and IME; this main owns the frame loop and brackets the audio device.
 #if #defined(ANDROID_BUILD) {
     App :: #import "app";
+    Ui :: #import "app_ui";
     Clipboard :: #import "kryon/android_clipboard";
     Timer :: #import "std/timer_linux";
     #import "kryon/android_device"
@@ -41,7 +42,7 @@
             codepoint = AndroidTextInputCharacter()
         }
         if BeginFrame(session, cast(u64)1, viewport) != FrameStatus.FrameOk { return false }
-        if App.Frame(session, viewport) != 0 {
+        if Ui.Frame(session, viewport) != 0 {
             TreeCancel(session)
             return false
         }
@@ -78,10 +79,18 @@
             }
             timeout = 16
             AndroidTextInputBeginFrame(session)
-            BeginAndroidFrame()
+            // Surface replacement can leave a live activity without a frame
+            // target. Keep polling lifecycle events until drawing is ready.
+            if !BeginAndroidFrame() {
+                unused EndAndroidFrame()
+                AndroidTextInputFrame(session, false)
+                continue
+            }
             ok := DrawAndroidGame(session, viewport)
             presented := EndAndroidFrame()
             if !ok || !presented { return 1 }
+            // Navigation returns an unused Back at the title to the host.
+            if KeyboardTake(session) == KeyEscape { return 0 }
             AndroidTextInputFrame(session, TreeTextInputActive(session))
             TestDriverFrame(session)
             if first_frame {

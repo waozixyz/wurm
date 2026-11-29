@@ -7,6 +7,7 @@ DesktopLoop :: #import "kryon/desktop_loop";
 #import "std/environment_linux"
 #import "std/number_text"
 App :: #import "app";
+Ui :: #import "app_ui";
 AudioFrame :: #import "audio_frame";
 Game :: #import, file "game.zi";
 Local :: #import, file "multiplayer.zi";
@@ -100,5 +101,5 @@ main :: () -> s32 {
     width, height := WindowSize()
     if ShotPortrait() { width = 390; height = 780 }
     unused TreeFrameUse()
-    return DesktopLoop.Run(App.Frame, width, height)
+    return DesktopLoop.Run(Ui.Frame, width, height)
 }

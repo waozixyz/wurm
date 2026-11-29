@@ -8,6 +8,7 @@
 #import "kryon/test_driver"
 Timer :: #import "std/timer_linux";
 App :: #import "app";
+Ui :: #import "app_ui";
 Progress :: #import, file "progress.zi";
 Controls :: #import, file "controls.zi";
 Wardrobe :: #import, file "wardrobe.zi";
@@ -30,7 +31,7 @@ ProbeFrame :: (session: Session) -> bool {
     BeginDesktopFrame()
     viewport := DesktopViewport()
     if cast(s32)BeginFrame(session, 1, viewport) != 0 { return false }
-    if App.Frame(session, viewport) != 0 { return false }
+    if Ui.Frame(session, viewport) != 0 { return false }
     return cast(s32)EndFrame(session) == 0 && EndDesktopFrame()
 }
 
@@ -274,7 +275,7 @@ main :: () -> s32 {
         if !FrameInputBegin(session, input) { return 7 }
         viewport := DesktopViewport()
         if cast(s32)BeginFrame(session, 1, viewport) != 0 { return 3 }
-        if App.Frame(session, viewport) != 0 { return 4 }
+        if Ui.Frame(session, viewport) != 0 { return 4 }
         if cast(s32)EndFrame(session) != 0 || !EndDesktopFrame() { return 5 }
         TestDriverFrame(session)
         if previous_columns != board_columns || previous_rows != board_rows {

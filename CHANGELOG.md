@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
-- Move the locked graph to the published pins that accept declared host floors: Kryon 25815077, Apps 26f807b3, Entity 72f59a88 and Game2D f1da0b5e; ziran check, the portable ZX 29 bundles (host API 50, oldest 50) and both arcade entry scopes pass against it.
+- Use the same TSX screens for the game, editor, profile navigation, local multiplayer, and sound controls across desktop, browser, portable, and Android builds.
+
+- Keep the game open through Android surface changes, reuse it when returning from Home, and let Android Back leave from the title screen.
+
+- Play the full soundtrack and load the shader terrain materials in the standalone ZX edition.
+
+- Keep the open Profile page when game progress switches to the signed-in account.
 
 - Raise the game and editor catalogs to the current host contract: host API 50 with oldest 50, matching the ZX29 bundles the current toolchain exports.
 

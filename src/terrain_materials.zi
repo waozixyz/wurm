@@ -6,6 +6,8 @@
 #import "std/text"
 #if #defined(ANDROID_BUILD) {
     Assets :: #import "kryon/app_asset";
+} else #if TARGET == .ZX {
+    Assets :: #import "std/guest_assets";
 } else {
     File :: #import "std/file_linux";
 }
@@ -36,6 +38,9 @@ LoadMaterials :: (pack: *MaterialPack) -> bool {
         data := Assets.ReadAppAsset(MATERIAL_PATH)
         defer Assets.FreeAppAsset(data)
         return Accept(pack, data)
+    } else #if TARGET == .ZX {
+        data, found := Assets.AssetFind(MATERIAL_PATH)
+        return found && Accept(pack, data)
     } else {
         file := File.OpenRead(MATERIAL_PATH)
         if !file.valid { return false }

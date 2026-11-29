@@ -51,10 +51,10 @@ INSTRUMENT = r"""(() => {
             if (typeof entry === 'function') raf(entry);
         }
     };
-    for (const method of ['clearRect', 'fillRect', 'fillText', 'drawImage', 'stroke']) {
-        const original = CanvasRenderingContext2D.prototype[method];
-        CanvasRenderingContext2D.prototype[method] = function (...args) {
-            ++s.paints;
+    for (const method of ['clear', 'drawArrays', 'drawElements', 'blitFramebuffer']) {
+        const original = WebGL2RenderingContext.prototype[method];
+        WebGL2RenderingContext.prototype[method] = function (...args) {
+            if (this.canvas.id === 'canvas') ++s.paints;
             return original.apply(this, args);
         };
     }
@@ -210,11 +210,11 @@ def exercise(browser, origin, report):
     frames(browser)
     press(browser, 'Profile')
     press(browser, 'Create account')
-    # Local key creation finishes asynchronously and returns to the overview.
-    # Wait for that public state before opening the stable backup form.
-    browser.wait(lambda: any(n['label'] == 'Back up with a password' for n in rows(browser)),
+    # The permanent account action appears once the local key is saved. The
+    # backup offer depends on the node, which this private browser blocks.
+    browser.wait(lambda: any(n['label'] == 'Back up account' for n in rows(browser)),
                  60, 'private local account creation complete')
-    press(browser, 'Back up with a password')
+    press(browser, 'Back up account')
     press(browser, 'Password')
     assert validation(browser) == '', 'fresh profile has a password'
     type_text(browser, 'ab')

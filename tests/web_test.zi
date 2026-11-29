@@ -108,10 +108,42 @@ JS;
 
 LOADED :: "typeof Module!=='undefined' && Module.FS && document.getElementById('loading').hidden"
 
+// Read the game's presented WebGL2 buffer in top-left canvas coordinates.
+PIXEL_READER :: #string JS
+(() => {
+    let gameContext;
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+        const context = getContext.call(this, kind, ...options);
+        if (this.id === 'canvas' && kind === 'webgl2') gameContext = context;
+        return context;
+    };
+    window.__wurmReadPixels = (x, y, width, height) => {
+        const gl = gameContext;
+        const stride = width * 4;
+        const pixels = new Uint8Array(stride * height);
+        const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.readPixels(x, gl.drawingBufferHeight - y - height, width, height,
+                      gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previous);
+        if (height > 1) {
+            const row = new Uint8Array(stride);
+            for (let top = 0, bottom = height - 1; top < bottom; ++top, --bottom) {
+                row.set(pixels.subarray(top * stride, (top + 1) * stride));
+                pixels.copyWithin(top * stride, bottom * stride, (bottom + 1) * stride);
+                pixels.set(row, bottom * stride);
+            }
+        }
+        return pixels;
+    };
+})();
+JS;
+
 // The canvas's red, green and blue sum at a CSS point.
 Brightness :: (x: s64, y: s64) -> s64 {
     expression: Vec(u8)
-    BuilderPrint(*expression, "(()=>{const c=document.getElementById('canvas'),b=c.getBoundingClientRect();const p=c.getContext('2d').getImageData(Math.round((%-b.left)*c.width/b.width),Math.round((%-b.top)*c.height/b.height),1,1).data;return p[0]+p[1]+p[2]})()", x, y)
+    BuilderPrint(*expression, "(()=>{const c=document.getElementById('canvas'),b=c.getBoundingClientRect();const p=__wurmReadPixels(Math.round((%-b.left)*c.width/b.width),Math.round((%-b.top)*c.height/b.height),1,1);return p[0]+p[1]+p[2]})()", x, y)
     return cast(s64)BrowserNumber(browser, BuilderFinish(expression), -1.0)
 }
 
@@ -121,7 +153,7 @@ Brightness :: (x: s64, y: s64) -> s64 {
 // arm clearly changes.
 PadChangedPixels :: (left: s64, top: s64, right: s64, bottom: s64) -> s64 {
     expression: Vec(u8)
-    BuilderPrint(*expression, "(()=>{const c=document.getElementById('canvas'),b=c.getBoundingClientRect(),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,q=window.__wurmPadFrame;if(!q||q.length!==p.length)return -1;const x0=Math.round((%-b.left)*c.width/b.width),y0=Math.round((%-b.top)*c.height/b.height),x1=Math.round((%-b.left)*c.width/b.width),y1=Math.round((%-b.top)*c.height/b.height);let changed=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*c.width+x)*4,d=Math.abs(p[i]-q[i])+Math.abs(p[i+1]-q[i+1])+Math.abs(p[i+2]-q[i+2]);if(d>8)changed++}return changed})()", left, top, right, bottom)
+    BuilderPrint(*expression, "(()=>{const c=document.getElementById('canvas'),b=c.getBoundingClientRect(),p=__wurmReadPixels(0,0,c.width,c.height),q=window.__wurmPadFrame;if(!q||q.length!==p.length)return -1;const x0=Math.round((%-b.left)*c.width/b.width),y0=Math.round((%-b.top)*c.height/b.height),x1=Math.round((%-b.left)*c.width/b.width),y1=Math.round((%-b.top)*c.height/b.height);let changed=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const i=(y*c.width+x)*4,d=Math.abs(p[i]-q[i])+Math.abs(p[i+1]-q[i+1])+Math.abs(p[i+2]-q[i+2]);if(d>8)changed++}return changed})()", left, top, right, bottom)
     return cast(s64)BrowserNumber(browser, BuilderFinish(expression), -1.0)
 }
 
@@ -143,12 +175,12 @@ Play :: () -> bool {
     // Observe the standard mixer through real WebAudio PCM buffers.
     audio := AUDIO_OBSERVER
     if !BrowserCall(browser, "Page.enable", "{}") || !BrowserCall(browser, "Runtime.enable", "{}") { return false }
-    if !BrowserScriptOnLoad(browser, audio) || !Viewport(1100, 900, false) { return false }
+    if !BrowserScriptOnLoad(browser, audio) || !BrowserScriptOnLoad(browser, PIXEL_READER) || !Viewport(1100, 900, false) { return false }
     if !BrowserCall(browser, "Page.navigate", BrowserParams1("url", url)) { return false }
     if !Until(LOADED) || !Until("(()=>{try{return Module.FS.stat('/kryon-apps').mode>0}catch{return false}})()") { return false }
     Pause(1800)
     if !Shot("title") { return false }
-    colorful := BrowserNumber(browser, "(()=>{const c=document.getElementById('canvas'),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();for(let i=0;i<p.length;i+=80)s.add(p[i]+','+p[i+1]+','+p[i+2]);return s.size})()", 0.0)
+    colorful := BrowserNumber(browser, "(()=>{const c=document.getElementById('canvas'),p=__wurmReadPixels(0,0,c.width,c.height),s=new Set();for(let i=0;i<p.length;i+=80)s.add(p[i]+','+p[i+1]+','+p[i+2]);return s.size})()", 0.0)
     if colorful < 200.0 { return Fail("title artwork did not render") }
     if !Click(1018, 34) { return false }
     Pause(400)
@@ -204,7 +236,7 @@ Play :: () -> bool {
     Pause(1500)
     if !Key("c", 67) || !Until(RunIs("[57,3,0,0,0,0]")) { return false }
     if !Key(" ", 32) || !Key("q", 81) || !Key("l", 76) || !Shot("stage-selector") || !Key("Enter", 13) || !Shot("level-selector") { return false }
-    grid := "(()=>{const c=document.getElementById('canvas'),p=c.getContext('2d').getImageData(0,132,c.width,c.height-132).data;let h=0;for(let i=0;i<p.length;i+=20)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()"
+    grid := "(()=>{const c=document.getElementById('canvas'),p=__wurmReadPixels(0,132,c.width,c.height-132);let h=0;for(let i=0;i<p.length;i+=20)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()"
     before_scroll := BrowserNumber(browser, grid, -1.0)
     if !Touch("touchStart", 195, 700) { return false }
     for step: 1..5 {
@@ -269,17 +301,17 @@ Play :: () -> bool {
 }
 
 // The whole canvas as one number, to tell motion from stillness.
-CANVAS_HASH :: "(()=>{const c=document.getElementById('canvas'),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<p.length;i+=12)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()"
-PAD_FRAME :: "(()=>{const c=document.getElementById('canvas');window.__wurmPadFrame=new Uint8ClampedArray(c.getContext('2d').getImageData(0,0,c.width,c.height).data);return true})()"
-PAUSE_FRAME :: "(()=>{const c=document.getElementById('canvas');window.__wurmPauseFrame=new Uint8ClampedArray(c.getContext('2d').getImageData(0,0,c.width,c.height).data);window.__wurmPauseStableAt=performance.now();return true})()"
+CANVAS_HASH :: "(()=>{const c=document.getElementById('canvas'),p=__wurmReadPixels(0,0,c.width,c.height);let h=0;for(let i=0;i<p.length;i+=12)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()"
+PAD_FRAME :: "(()=>{const c=document.getElementById('canvas');window.__wurmPadFrame=new Uint8ClampedArray(__wurmReadPixels(0,0,c.width,c.height));return true})()"
+PAUSE_FRAME :: "(()=>{const c=document.getElementById('canvas');window.__wurmPauseFrame=new Uint8ClampedArray(__wurmReadPixels(0,0,c.width,c.height));window.__wurmPauseStableAt=performance.now();return true})()"
 // CI can take longer than a fixed sleep to finish the pause-card transition.
 // Keep sampling until the canvas has stayed still for a sustained interval;
 // moving gameplay cannot pass because each changed frame restarts the clock.
-PAUSE_STABLE :: "(()=>{const c=document.getElementById('canvas'),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,q=window.__wurmPauseFrame;if(!q||q.length!==p.length)return false;let changed=0,total=0;for(let i=0;i<p.length;i+=4){const d=Math.abs(p[i]-q[i])+Math.abs(p[i+1]-q[i+1])+Math.abs(p[i+2]-q[i+2]);total+=d;if(d>24)changed++}if(changed>80||total>12000){window.__wurmPauseFrame=new Uint8ClampedArray(p);window.__wurmPauseStableAt=performance.now();return false}return performance.now()-window.__wurmPauseStableAt>=600})()"
+PAUSE_STABLE :: "(()=>{const c=document.getElementById('canvas'),p=__wurmReadPixels(0,0,c.width,c.height),q=window.__wurmPauseFrame;if(!q||q.length!==p.length)return false;let changed=0,total=0;for(let i=0;i<p.length;i+=4){const d=Math.abs(p[i]-q[i])+Math.abs(p[i+1]-q[i+1])+Math.abs(p[i+2]-q[i+2]);total+=d;if(d>24)changed++}if(changed>80||total>12000){window.__wurmPauseFrame=new Uint8ClampedArray(p);window.__wurmPauseStableAt=performance.now();return false}return performance.now()-window.__wurmPauseStableAt>=600})()"
 
 // At this fixture's 907x510 viewport the title's gold lettering is above
 // Play. Runtime/FS readiness alone can precede the first interactive frame.
-PORTAL_TITLE_READY :: "(()=>{const c=document.getElementById('canvas');if(c.width!==907||c.height!==510)return false;const g=c.getContext('2d');return [300,600].every(x=>{const p=g.getImageData(x,100,1,1).data;return p[0]>160&&p[1]>100&&p[2]<120})})()"
+PORTAL_TITLE_READY :: "(()=>{const c=document.getElementById('canvas');if(c.width!==907||c.height!==510)return false;return [300,600].every(x=>{const p=__wurmReadPixels(x,100,1,1);return p[0]>160&&p[1]>100&&p[2]<120})})()"
 
 // Only the private SDK fixture calls this probe. Keep each transition visible
 // without exporting game state or reading account/browser storage contents.
@@ -387,14 +419,14 @@ GameplayEnds :: (last: string) -> string {
 // Inspect the rendered board panel, whose clear right edge is uniform.
 EditorBoardVisible :: () -> bool {
     Pause(250)
-    return True("(()=>{const c=document.getElementById('canvas'),g=c.getContext('2d'),a=g.getImageData(795,100,1,1).data,b=g.getImageData(795,220,1,1).data;return a[3]===255&&a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]})()")
+    return True("(()=>{const a=__wurmReadPixels(795,100,1,1),b=__wurmReadPixels(795,220,1,1);return a[3]===255&&a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]})()")
 }
 // At the reload fixture's 800x450 size, wait for the Editor home buttons
 // before using any home action. Loaded files/audio can precede this input frame.
-EDITOR_HOME_READY :: "(()=>{const c=document.getElementById('canvas');if(c.width!==800||c.height!==450)return false;const g=c.getContext('2d');return [300,500].every(x=>{const a=g.getImageData(x,250,1,1).data,b=g.getImageData(x,380,1,1).data;return a[0]===113&&a[1]===152&&a[2]===106&&b[0]===56&&b[1]===68&&b[2]===59})})()"
+EDITOR_HOME_READY :: "(()=>{const c=document.getElementById('canvas');if(c.width!==800||c.height!==450)return false;return [300,500].every(x=>{const a=__wurmReadPixels(x,250,1,1),b=__wurmReadPixels(x,380,1,1);return a[0]===113&&a[1]===152&&a[2]===106&&b[0]===56&&b[1]===68&&b[2]===59})})()"
 CoverHash :: () -> float64 {
     Pause(1100)
-    return BrowserNumber(browser,"(()=>{const c=document.getElementById('canvas'),p=c.getContext('2d').getImageData(100,90,c.width-200,80).data;let h=0;for(let i=0;i<p.length;i+=16)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()",-1.0)
+    return BrowserNumber(browser,"(()=>{const c=document.getElementById('canvas'),p=__wurmReadPixels(100,90,c.width-200,80);let h=0;for(let i=0;i<p.length;i+=16)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()",-1.0)
 }
 PortalShot :: (name: string) -> bool {
     path: Vec(u8)
@@ -483,13 +515,13 @@ ShopShot :: (name: string) -> bool {
 }
 ShopHash :: (x: s32, y: s32, width: s32, height: s32) -> float64 {
     expression: Vec(u8)
-    BuilderPrint(*expression,"(()=>{const p=document.getElementById('canvas').getContext('2d').getImageData(%,%,%,%).data;let h=0;for(let i=0;i<p.length;i+=4)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()",x,y,width,height)
+    BuilderPrint(*expression,"(()=>{const p=__wurmReadPixels(%,%,%,%);let h=0;for(let i=0;i<p.length;i+=4)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h})()",x,y,width,height)
     return BrowserNumber(browser,BuilderFinish(expression),-1.0)
 }
 ShopHashWait :: (x: s32, y: s32, width: s32, height: s32, expected: s64, equal: bool) -> bool {
     expression: Vec(u8)
     comparison := ifx equal then "===" else "!=="
-    BuilderPrint(*expression,"(()=>{const p=document.getElementById('canvas').getContext('2d').getImageData(%,%,%,%).data;let h=0;for(let i=0;i<p.length;i+=4)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h% %})()",x,y,width,height,comparison,expected)
+    BuilderPrint(*expression,"(()=>{const p=__wurmReadPixels(%,%,%,%);let h=0;for(let i=0;i<p.length;i+=4)h=(Math.imul(h,31)+p[i]+p[i+1]*3+p[i+2]*7)>>>0;return h% %})()",x,y,width,height,comparison,expected)
     return Until(BuilderFinish(expression))
 }
 ShopReady :: () -> bool {
@@ -569,23 +601,29 @@ PortalShopUI :: () -> bool {
     return true
 }
 
-// The packaged guest copy from WURM_TEST_PORTAL, served below
-// /games/apfelwurm/ as a portal frame would load it.
-Portal :: (root: string) -> bool {
+OpenPortalBrowser :: (root: string) -> bool {
     if !BrowserServe(browser, root) { return Fail("the HTTP server did not start") }
-    base := BrowserUrl(browser, "/games/apfelwurm/")
     url := BrowserUrl(browser, "/games/apfelwurm/index.html")
     profile := JoinPath(ResolvePath(OUT), "portal-profile")
     unused RemoveTree(profile)
     if !BrowserOpen(browser, profile) { return Fail("the private Chromium did not start") }
     audio := AUDIO_OBSERVER
     if !BrowserCall(browser, "Page.enable", "{}") || !BrowserCall(browser, "Runtime.enable", "{}") { return false }
-    if !BrowserScriptOnLoad(browser, audio) || !BrowserScriptOnLoad(browser, SDK_STUB) ||
+    if !BrowserScriptOnLoad(browser, audio) || !BrowserScriptOnLoad(browser, PIXEL_READER) || !BrowserScriptOnLoad(browser, SDK_STUB) ||
         !BrowserScriptOnLoad(browser, STORE_STUB) || !BrowserScriptOnLoad(browser, STORE_DELAY_STUB) ||
         !Viewport(907, 510, false) { return false }
     if !BrowserCall(browser, "Network.enable", "{}") || !BrowserCall(browser, "Network.setBlockedURLs", "{\"urls\":[\"*sdk.crazygames.com*\",\"https://*\"]}") { return false }
     if !BrowserCall(browser, "Page.navigate", BrowserParams1("url", url)) { return false }
     if !Until(LOADED) || !Until("(()=>{try{return Module.FS.stat('/kryon-apps').mode>0}catch{return false}})()") { return Fail("the portal copy did not open") }
+    return true
+}
+
+// The packaged guest copy from WURM_TEST_PORTAL, served below
+// /games/apfelwurm/ as a portal frame would load it.
+Portal :: (root: string) -> bool {
+    if !OpenPortalBrowser(root) { return false }
+    base := BrowserUrl(browser, "/games/apfelwurm/")
+    url := BrowserUrl(browser, "/games/apfelwurm/index.html")
     if EnvironmentText("WURM_TEST_STORE_ONLY") == "1" {
         passed := PortalShopUI()
         if !passed {
@@ -605,7 +643,7 @@ Portal :: (root: string) -> bool {
     if !BrowserEvaluate(browser, "sessionStorage.removeItem('wurm-profile-fail'),true") || !Reload() { return false }
     if !Until(LOADED) || !Until("(()=>{try{return Module.FS.stat('/kryon-apps').mode>0}catch{return false}})()") { return Fail("the portal copy did not recover from a profile error") }
     Pause(1800)
-    colorful := BrowserNumber(browser, "(()=>{const c=document.getElementById('canvas'),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();for(let i=0;i<p.length;i+=80)s.add(p[i]+','+p[i+1]+','+p[i+2]);return s.size})()", 0.0)
+    colorful := BrowserNumber(browser, "(()=>{const c=document.getElementById('canvas'),p=__wurmReadPixels(0,0,c.width,c.height),s=new Set();for(let i=0;i<p.length;i+=80)s.add(p[i]+','+p[i+1]+','+p[i+2]);return s.size})()", 0.0)
     if colorful < 200.0 { return Fail("title artwork did not render at 907x510") }
     // Settings still opens and closes; the account-free corners open nothing.
     if !Click(865, 42) || !Key("Escape", 27) || !PressHiddenCorners(907) { return false }
@@ -724,6 +762,10 @@ Portal :: (root: string) -> bool {
     Pause(450)
     if BrowserNumber(browser, CANVAS_HASH, -1.0) == still || !True("window.__portal.length===0") { return Fail("the copy did not play without the SDK") }
     if !PortalEditorUI() { unused PortalShot("failure"); return false }
+    // The shop fixture starts with independent accounts. Close the browser
+    // to release the editor and gameplay WebGL resources before testing it.
+    BrowserClose(browser)
+    if !OpenPortalBrowser(root) { return false }
     if !PortalShopUI() { unused ShopShot("failure"); return false }
     if browser.exceptions.count > 0 {
         for i: 0..browser.exceptions.count - 1 { print("page exception: %\n", browser.exceptions[i]) }
@@ -741,6 +783,8 @@ Portal :: (root: string) -> bool {
 main :: () -> s32 {
     unused CreateDirectories(OUT)
     session: Browser
+    webgl_flags: [4]string = .["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--enable-webgl"]
+    session.flags = webgl_flags[:]
     unused CreateDirectories("build/tmp")
     session.temporary = ResolvePath("build/tmp")
     browser = *session

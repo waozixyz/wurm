@@ -1,0 +1,21 @@
+Documents :: #import "kryon/app_context";
+#import "kryon/app_protocol"
+#import "std/text_buffer"
+
+ReadLevel :: (name: string, output: []u8) -> s64 {
+    bytes := Documents.DocumentRead(name)
+    if Documents.DocumentStatus() != DOCUMENT_READY || bytes.count == 0 || bytes.count > output.count {
+        return -1
+    }
+    for byte, index: bytes { output[index] = byte }
+    return bytes.count
+}
+
+WriteLevel :: (name: string, bytes: []u8) -> bool {
+    return Documents.DocumentWrite(name, TextView(bytes))
+}
+
+// The private document store represents a cleared override as an empty record.
+RemoveLevel :: (name: string) -> bool {
+    return Documents.DocumentWrite(name, "")
+}

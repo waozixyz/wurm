@@ -175,11 +175,16 @@ streaming soundtrack and secondary-pointer editor controls.
 LDLIBS=-lz ziran run --target=c tools/build_desktop.zi
 build/account-desktop/wurm
 LDLIBS=-lz ziran run --target=c tools/build_android.zi -- --abi arm64-v8a
-ziran run --locked shot > build/stages.ppm
-WORM_SHOT_LEVEL=200 ziran run --locked shot > build/forest-finale.ppm
+ziran tool kryon build --profile portable --locked
 ziran check --locked
 LDLIBS=-lz ziran run --target=c tests/run_local.zi
 ```
+
+The application entry is `src/app_ui.tsx`; native game logic and custom
+graphics remain in Ziran. The portable profile uses the same TSX entry and
+produces a desktop ZX application. The Arcade game and editor bundles above
+have their own host contract. Locked commands require the published
+dependency graph and reject development overrides in `ziran.local.toml`.
 
 Wurm's tools and tests are Ziran programs; `ziran run --target=c` builds each
 once and runs it. `LDLIBS=-lz ziran run --target=c tests/run_local.zi -- ui`

@@ -14,6 +14,8 @@ Policy :: #import, file "reward_policy.zi";
     // Seconds since 1970, from the collection's host.
     host_api :: #system_library "host_api";
     AppNowHost :: () -> float64 #foreign host_api;
+} else #if TARGET == .ZX {
+    Clock :: #import "std/guest_clock";
 } else {
     Clock :: #import "kryon/bundle_time";
 }
@@ -230,6 +232,8 @@ Today :: () -> s64 {
     seconds: s64 = 0
     #if #defined(WURM_PORTABLE) {
         seconds = cast(s64)AppNowHost()
+    } else #if TARGET == .ZX {
+        seconds = Clock.WallMilliseconds() / 1000
     } else {
         seconds = Clock.BundleUnixMilliseconds() / 1000
     }
