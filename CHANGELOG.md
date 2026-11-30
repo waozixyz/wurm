@@ -10,7 +10,7 @@
 
 - Keep the open Profile page when game progress switches to the signed-in account.
 
-- Raise the game and editor catalogs to the current host contract: host API 50 with oldest 50, matching the ZX29 bundles the current toolchain exports.
+- Raise the game and editor catalogs to the current host contract: host API 50 with oldest 50, matching the ZX 30 bundles the current toolchain exports.
 
 - Lock the dependency graph to the published verified pins (Kryon, Apps, Entity, Game2D, crypto, Mesh Client) so a clean checkout builds with --locked.
 
