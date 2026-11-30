@@ -7,11 +7,11 @@ tool = "kryon"
 
 [toolchain]
 git = "https://git.waozi.xyz/ziranlang/ziran.git"
-ref = "f065682d0dd8def8cb411d1362694d7378f7c172"
+ref = "52aa406339da1e6d3c064d785f266dc87bdfd57d"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "5ea2f9a3889401a5d94f97d083f5716140343a2a"
+ref = "5a08a3141c72cc419c0a4ff87c878ffac077071e"
 
 [install]
 bin = "wurm"
@@ -62,11 +62,11 @@ ref = "master"
 
 [dependencies.apps]
 git = "https://git.waozi.xyz/waozi/apps.git"
-ref = "99e86b079840fe6df60d84bd7b2bdff311fb968a"
+ref = "27a6d2fdda22ba4866fe8d6eee7a4eb808fc525c"
 
 [dependencies.entity]
 git = "https://git.waozi.xyz/waozi/entity.git"
-ref = "b729b8996e6d195743a5e78c2dc88f148cdf0db8"
+ref = "ec4918db6c3d46d934cb693e33a8129c80e5103b"
 
 [dependencies.crypto]
 git = "https://git.waozi.xyz/ziranlang/crypto.git"
@@ -74,4 +74,4 @@ ref = "b650c1444b99a672d78b5c1a54f7026b345c1dfe"
 
 [dependencies.game2d]
 git = "https://git.waozi.xyz/kryonlabs/game2d.git"
-ref = "0df4746a50e19c9b15cd22899be5f184ac8c5c52"
+ref = "c75190e4dc7d596be5a78f2f53793d77ebb00b10"
