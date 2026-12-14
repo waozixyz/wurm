@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Translate the game and editor with zi2c. Build Linux from C11, run the
+  nineteen native tests against the same library and retain the Android,
+  web, portal and hosted game and editor source sets.
+- Keep the existing campaign, localizations, artwork and save format.
+
+## Before the C snapshot
+
 - Use the same TSX screens for the game, editor, profile navigation, local multiplayer, and sound controls across desktop, browser, portable, and Android builds.
 
 - Keep the game open through Android surface changes, reuse it when returning from Home, and let Android Back leave from the title screen.

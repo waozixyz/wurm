@@ -1,6 +1,6 @@
 """Default compiled Wurm web host against disposable signed Mesh accounts.
 
-Run after tools/build_web.zi, through build-queue. Reuses the canonical Dew
+Run against the packaged account-enabled web build. Reuses the canonical Dew
 CDP/HTTP fixture transport; every profile and fixture lives in Wurm work/.
 """
 import json

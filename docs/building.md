@@ -3,7 +3,7 @@
 Application id `xyz.waozi.wurm`.
 
 
-A native Ziran and Kryon game. The illustrated Apfelwurm title offers
+The illustrated Apfelwurm title offers
 **Stages** and one main button: **Play**, then **Continue** once another level is unlocked.
 Choose swipe steering or a direction pad on first play. Follow the little orange worm
 through **200 unique original-inspired levels**, with 40 each in Meadow,
@@ -28,7 +28,7 @@ Continue starts the highest unlocked level with three lives and a fresh
 score. Earlier save records are imported.
 Try again after game over also starts the highest unlocked level with fresh
 lives and score, including after replaying an earlier level.
-`tools/design_levels.zi` regenerates the boards and static route certificates.
+The original level generator and its route certificates remain in the preceding revision.
 The local engine replay wins all 200 levels in both orientations with enemies
 active, using recorded seeds and routes from `tests/campaign_cases.json`.
 This is separate from device and Android input verification.
@@ -83,7 +83,7 @@ the top. It keeps every floor region, passage, creature count, apple goal
 and puzzle idea. A portrait mirror stays at least as roomy as its source: it
 thins walls before floor and may drop a small lone hedge pillar, and of its
 candidate spreads it takes the most open one. Landscapes may play a little
-harder. `tests/orientation_test.zi` checks all 400 boards and plays each
+harder. `tests/orientation_test.c` checks all 400 boards and plays each
 with every apple and full growth (geometry only: creatures and puzzle
 ideas off).
 Portrait level 2 has its own horizontal divider and a clear approach.
@@ -138,112 +138,61 @@ marker) are carved at runtime from the tiles above and below the edges; the
 editor warns when a level could not be entered or left. `WURM_LEVEL_DIR`
 redirects where overrides are read and written.
 
-Published editor layouts live in `assets/authored-levels/`, separate from
-personal saves. To publish a saved board, copy only its `level<N>.dat` or
-`level<N>-portrait.dat` file there, then run `LDLIBS=-lz ziran run --target=c tools/authored_levels.zi`
-and `LDLIBS=-lz ziran run --target=c tools/render_previews.zi`. The generated boards are compiled
-into desktop, Android, browser and Arcade editions. Personal progress,
-wardrobes and other save records are never included. Reset restores the
-published board; a new personal edit takes precedence over it.
+Published layouts live in `assets/authored-levels/`, separate from personal
+saves. The snapshot contains the compiled campaign. Reset restores the
+published board and a personal edit takes precedence over it.
 
 ## Build
 
-Build the portable game and retained editor addon in this repository:
+Install a C11 compiler, Make, pkg-config and the development files for SDL2,
+Cairo, FreeType, Fontconfig, PangoCairo, GTK 3, X11, EGL, GLESv2, GLX, Opus,
+WebP, AVIF, curl and zlib. `make native` links `build/c/wurm`. Run it from
+this directory. The game reads its existing `assets/` directory directly.
+
+The account screen reads the separately built Entity UI resource
+`assets/entity.zx`. Preserve that local file when upgrading. Its host needs
+three C libraries. The following revisions match the original dependency lock.
+
+| Make setting | Library |
+| --- | --- |
+| `BUNDLE_LIB` | Full application `libziran.a` from [f065682d](https://git.waozi.xyz/ziran/ziran/src/commit/f065682d0dd8def8cb411d1362694d7378f7c172), including the bundle execution engine |
+| `OQS_LIB` | liboqs `8940d5c8f616d0e6e6064c93926af8331ea71573` with ML-DSA-44 and ML-KEM-768 |
+| `MONOCYPHER_LIB` | Monocypher `e65d27722a43e9ed88da1987f3ad5675503c8cad` including optional Ed25519 |
+
+The game build compiles C directly. Set the library variables on the Make
+command line or in the ignored `build/native-libs.mk` if the libraries are
+outside the standard linker path. `AVIF_LIB` and `CURL_LIB` accept linker
+flags as well. To build the full bundle library separately with the matching
+installed toolchain, use its own source directory and an absolute output path.
 
 ```sh
-build-queue -- python3 tools/build_portable.py
+make -C "$RUNTIME_SOURCE" GEN_ZI2C="$RUNTIME_SOURCE/build/bin/zi2c" \
+    BUILD_DIR="$PWD/build/c-libs/entity-vm" "$PWD/build/c-libs/entity-vm/libziran.a"
 ```
 
-This uses `tools/portable_assets.zi` and the current game sources, writing
-`build/games/wurm.zx` and `build/games/wurm-editor.zx`. Each has adjacent
-`-resources.json`, `-catalog.json` and `-preview.png` files. The editor's
-resource links bind its original asset namespace to the game dependency;
-its packaged requirements pin the newly built game's digest. Copy these
-outputs unchanged into the host's published-style fixture. Arcade consumes
-the bundles and does not compile game sources. The source/digest receipt is
-`work/arcade-entry/portable-receipt.json`; packaging never signs, publishes
-or changes versions. It uses the same campaign, artwork, controls and editor;
-private records retain their original game or addon identity.
-The same command packages these eight public files in
-`build/downloads/wurm-portable-vVERSION.tar.gz`. Downloads publishes that
-archive with the release; Arcade downloads it from the exact pinned release
-instead of compiling Wurm or expecting build outputs in a source package.
-The portable host plays packed sound effects. The native editions keep the
-streaming soundtrack and secondary-pointer editor controls.
+`make test` runs nineteen C executables against `build/c/game.a`. They cover
+the 200-level campaign in both orientations, controls, saves, the editor,
+local multiplayer, sound, terrain, level sharing and JSON. To run everything
+on an isolated display with muted audio, use the following command.
 
 ```sh
-LDLIBS=-lz ziran run --target=c tools/build_desktop.zi
-build/account-desktop/wurm
-LDLIBS=-lz ziran run --target=c tools/build_android.zi -- --abi arm64-v8a
-ziran tool kryon build --profile portable --locked
-ziran check --locked
-LDLIBS=-lz ziran run --target=c tests/run_local.zi
+env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS \
+    HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy xvfb-run -a make check
 ```
 
-The application entry is `src/app_ui.tsx`; native game logic and custom
-graphics remain in Ziran. The portable profile uses the same TSX entry and
-produces a desktop ZX application. The Arcade game and editor bundles above
-have their own host contract. Locked commands require the published
-dependency graph and reject development overrides in `ziran.local.toml`.
+### Other targets
 
-Wurm's tools and tests are Ziran programs; `ziran run --target=c` builds each
-once and runs it. `LDLIBS=-lz ziran run --target=c tests/run_local.zi -- ui`
-runs `tests/private_ui_test.zi`, which additionally exercises the real desktop build on
-its own verified Xvfb server. It checks all three dialogs in 320x568 portrait
-and 640x360 landscape, including their primary and Back to title actions.
-It never uses the owner's desktop. The audio
-tests verify deterministic effects and score mixing. `tests/run_local.zi -- audio`
-also runs real SDL playback on a private dummy device and WebAudio in private
-headless Chromium, covering play, pause, seek, loops, volume and frame persistence.
+`make android-sources web-sources portal-sources arcade-sources editor-sources`
+assembles the target directories under `build/c/`. Each `platform/*.list`
+selects the files emitted together for that target. Identical source files
+are shared. Android targets ARM64. The web and portal targets use wasm32.
+The hosted game and editor export `Main` for their original host contract.
+These targets prepare source only. They do not package or sign downloads.
 
-The Android debug APK is written to `build/android/`. Use `--abi armeabi-v7a`
-for the development Moto, and `--verification` for the separate
-`xyz.waozi.wurm.verification` install, preserving the normal game and data.
-On phones, keep your finger down and move it in the direction you want to
-turn. You can make successive corners without lifting or returning to the
-press position; a small movement is enough, and lifting makes no extra turn.
-Use the top pause button, and tap
-the pause or game-over card's buttons to continue or return to the title.
-
-## Signed Android downloads
-
-Start each numeric release in `CHANGELOG.md`, then run `sh update_version.sh`.
-The generated `version.json` supplies the Android version and increasing
-version code. Build and sign both ARM architectures with:
-
-```sh
-LDLIBS=-lz ziran run --target=c tools/build_android.zi -- --release --abi universal
-LDLIBS=-lz ziran run --target=c tools/android_release.zi -- sign build/android/Apfelwurm-universal-release-unsigned.apk
-```
-
-Signing uses the preserved private key in ignored `backup/android-signing/`.
-Only its public certificate is tracked in `packaging/android/certificate.pem`.
-The signing tool verifies the package, version, certificate, both ARM native
-libraries, 16 KB ZIP alignment and current game assets. It produces identical
-signed `wurm-v<VERSION>.apk` and `wurm-<VERSION>-fdroid.apk` downloads. Both exclude
-Google libraries, and verification rejects Google or Play Billing classes and
-the Play Billing permission in these APKs. The F-Droid filename is a source-build distribution
-artifact; it does not imply a listing or approval in the F-Droid catalog.
-
-Build and sign the separate Google Play APK with:
-
-```sh
-LDLIBS=-lz ziran run --target=c tools/build_android.zi -- --release --abi universal --edition gplay
-LDLIBS=-lz ziran run --target=c tools/android_release.zi -- sign build/android/Apfelwurm-universal-gplay-release-unsigned.apk --edition gplay
-```
-
-This produces `wurm-v<VERSION>-gplay.apk`, with Play Billing for Dew purchases.
-It never replaces either Google-free download. `--bundle` still builds the
-Google Play App Bundle; the separate Google Play bundle workflow signs it for
-upload to the Play Console.
-
-On every push to master, the Downloads workflow runs the game and private
-display tests, builds both Android editions and signs all three names using repository
-secrets `WURM_ANDROID_KEYSTORE` and `WURM_ANDROID_KEYSTORE_PASSWORD`. A new
-changelog version is published only after those jobs succeed. Tags are created
-by that workflow. Publishing uploads directly from the verified build to
-GitHub Releases, without using the shared Actions artifact quota. An already
-published version is kept; a new download requires a new changelog version.
+The [source revision before translation](https://git.waozi.xyz/waozi/wurm/src/commit/d801d2134ead1b42be98be96f27a9cfa252a15ce)
+contains the lock, generators, host packaging scripts and original workflows.
+Kryon was pinned at `5ea2f9a3889401a5d94f97d083f5716140343a2a`.
+Licenses for translated modules and associated fonts are in `notices/`.
 
 ## Art and sound
 
@@ -256,10 +205,9 @@ launched from `build/`.
 The title uses detailed sunlit storybook art, and the tiles and creatures use clean cartoon
 art generated with the built-in image tool. Source atlases live in
 `assets/art-source`; their prompts are recorded in `assets/art/title.json`.
-`tools/make_art.zi` crops and packs the sprite cells into
+The original art packer crops and packs the sprite cells into
 `assets/art/sprites.png` without changing gameplay tile IDs or collision
-rules. It also writes the display-free `.argb` mirrors. Run it with
-`--check` to verify the packed art matches its sources.
+rules. It also writes the display-free `.argb` mirrors.
 `assets/art-source/journey-terrain.png` supplies the five landscape
 materials; its built-in image-generation prompt is recorded in
 `assets/art/title.json`. `make_art` makes each landscape's floor, wall,
@@ -268,17 +216,17 @@ stone and water cell seamless and writes them twice: as
 `assets/art/terrain-materials.png` swatches the editor's brushes and the
 portable tiles draw.
 
-Boards are painted by two Kryon material shaders (`src/terrain_shader.zi`):
+Boards are painted by two Kryon material shaders (`src/terrain_shader.c`):
 a relief pass lights the rounded hedge, stone and water field
-(`src/terrain_field.zi`) and the materials' relief, and a colour pass lays
+(`src/terrain_field.c`) and the materials' relief, and a colour pass lays
 the painted materials, water depth and shore over that light. The desktop
-build (`tools/build_desktop.zi`) defines `WURM_TERRAIN_GPU` and runs them on
+build runs them on
 the GPU through `kryon/scene_gpu`, falling back to the CPU; Android and the
 browser run the same programs on the CPU. A board is rendered whole before
 its first frame, and a gate, entrance or exit re-renders only its
 surroundings. Portable Arcade bundles cannot create pictures at run time
-and lay the same seamless swatches as tiles (`src/terrain_tiles.zi`).
-`tools/render_previews.zi` renders the level previews with the same shaders
+and lay the same seamless swatches as tiles (`src/terrain_tiles.c`).
+The original preview generator renders the level previews with the same shaders
 and stores them as 96-colour palette pictures. `WURM_START=play
 WURM_LEVEL=n` opens level n as a disposable test run, which the
 private-display captures use. The same golden orange worm and red apples appear
@@ -295,52 +243,13 @@ fade timing. Native and browser editions use `std/audio` with the platform sink:
 SDL on desktop, AAudio/OpenSL ES on Android and WebAudio in the browser. Device
 opening is asynchronous on native platforms; browser playback starts after a
 trusted pointer or keyboard gesture. Browser sound packs contain WAV from the
-same PCM recordings, decoded by the standard mixer. Desktop image and audio
-codecs come from `kryon:renderer-desktop`. The packed Arcade host continues to supply its own background
+same PCM recordings, decoded by the standard mixer. The desktop uses the native codecs listed above. The packed Arcade host continues to supply its own background
 audio and receives the game's effects.
-
-## Recover the assets again
-
-```sh
-LDLIBS=-lz ziran run --target=c tools/extract_original.zi -- /mnt/storage/Games/The-Worm_Win_EN
-```
-
-The extractor validates the complete archive, preserves every packed file,
-decodes the original PIX run-length encoding and VGA palettes, and generates
-`src/original_levels.zi` without changing tile values or column order.
-`assets/original/manifest.json` records the archive and extracted file hashes.
-The original executable remains outside this repository and is never modified.
-
-Recovery uses Python/Pillow and FFmpeg. Offline music rendering additionally
-uses libfluidsynth and a General MIDI soundfont (TimGM6mb by default). MIDI
-events and timing are preserved; instrument timbre depends on the soundfont,
-as the original depended on the Windows MIDI synthesizer.
-
-The maintained game is single-player, with desktop and Android builds. The
-original Windows dialogs and DirectPlay multiplayer have not been ported.
-
-## Browser build and deployment
-
-`LDLIBS=-lz ziran run --target=c tools/build_web.zi` compiles the same game with Kryon's Canvas2D host
-and Emscripten. `LDLIBS=-lz ziran run --target=c tests/run_local.zi -- web` runs a private
-browser test, including
-control selection, the direct start, portrait resizing, persistent saves and
-password selection, replacement and deletion with quick Ctrl+A presses.
-The browser stores records through Kryon's IndexedDB provider.
-
-The Downloads workflow packages the verified web build beside the signed APKs.
-The website repository's Apfelwurm site workflow checks for a newer published
-release every ten minutes and deploys its verified browser archive to the
-`wurm` Cloudflare Pages project at https://wurm.waozi.xyz automatically, using
-the website's existing deployment credentials. Nothing needs updating by hand.
-
-The separate [CrazyGames edition](crazygames.md) has its own package, platform
-integration and local browser tests. Its build preserves the normal web output.
 
 ## Profile, appearance and cosmetics
 
-The release desktop build uses `tools/build_desktop.zi`. Android and browser
-builds use the same native Entity account provider through `src/account.zi`;
+The desktop, Android and browser translations use the native Entity account
+provider through their respective `account.c` modules.
 keys stay in the provider. Desktop profile data lives in
 `$XDG_DATA_HOME/wurm/profile` (or `~/.local/share/wurm/profile`), Android uses
 private app storage, and the browser uses IndexedDB. `WURM_PROFILE_DIR` selects
@@ -361,20 +270,3 @@ The provider's `entity.game-shop` spends exact integer millionths of Dew and
 restores ownership from account-scoped ledger receipts. One stable product key
 is shared across retries and devices. The game grants paid skins only after a
 confirmed receipt. The three prices are 10, 20 and 30 Dew.
-
-`tests/account_test.zi` covers account changes, completion-only publication,
-offline retry and playtime unlocks. `tests/account_ui_test.zi` (`run_local.zi -- account-ui`) drives the actual
-account build on its own verified Xvfb display in both orientations. Entity's
-`python3 scripts/game_shop_test.py` additionally verifies authenticated private
-node spending, retry deduplication, fresh-device restore and isolation with
-throwaway accounts and Dew. GitHub Actions and live deployment are verified
-separately from these local tests.
-
-`tests/account_navigation_test.zi`, which `run_local.zi` builds, exercises the real Wurm frame and
-Entity provider without a display, using an isolated account under ignored
-`work/account-navigation/`. It verifies actual leaderboard score rows, repeated
-opening in both orientations, and Back after an account changes while the
-leaderboard is open. It preserves the desktop executable and installed apps.
-The USB Moto Profile test also checks repeated score rows and leaving the
-activity with Android Back from the title; that device test requires its
-verification APK to be installed.

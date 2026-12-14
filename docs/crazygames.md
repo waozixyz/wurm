@@ -1,5 +1,9 @@
 # CrazyGames edition
 
+> This is the integration record for [the last packaged source revision](https://git.waozi.xyz/waozi/wurm/src/commit/d801d2134ead1b42be98be96f27a9cfa252a15ce).
+> Its build commands apply to that revision. `make portal-sources` assembles
+> the C translation in this checkout.
+
 The CrazyGames package is a separate browser edition, selected with
 `WURM_CRAZYGAMES`. The normal browser, desktop, Android and hosted editions
 keep their own accounts and Dew features.

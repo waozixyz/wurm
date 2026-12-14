@@ -162,30 +162,22 @@ and personal editor records are kept out of published packages.
 · [Android downloads](https://github.com/waozixyz/wurm/releases/latest)
 · [Browser privacy](https://wurm.waozi.xyz/privacy.html)
 
-## Build and contribute
+## Build the C snapshot
 
-Built with [Ziran](https://ziran-lang.org) and [Kryon](https://kryonlabs.com).
-The desktop, Android and browser editions share the same game rules.
+The desktop game, editor, account integration and nineteen local test programs
+are checked in as C11. The [build guide](docs/building.md#build) lists the
+native libraries, the Entity profile asset and the other target source sets.
 
 ```sh
-LDLIBS=-lz ziran run --target=c tools/build_desktop.zi
-build/account-desktop/wurm
-LDLIBS=-lz ziran run --target=c tests/run_local.zi
+make native
+build/c/wurm
+make test
 ```
 
-See the [build and development guide](docs/building.md) for the editor's
-save files, Android and portable builds, asset recovery and verification.
-[Report a bug or suggest a level](https://github.com/waozixyz/wurm/issues).
+Set `WURM_START=editor` to open the editor, or set `WURM_START=play` and
+`WURM_LEVEL=7` to play a disposable run of level seven.
 
-## Portable downloads
-
-`python3 tools/build_portable.py` builds Wurm and its editor in this repository.
-It writes the complete portable archive and the identical standalone game to
-`build/downloads/wurm.zx`. Verify their agreement with
-`python3 tests/portable_export_test.py --built`.
-
-The Gitea `portable.yml` workflow on `master` accepts only `target=zx` and uses
-the repository-scoped `build-native-wurm-zx` runner. It builds portable downloads
-without starting the Android or browser release jobs and retains the outputs as
-build artifacts. Installing that runner and verifying a hosted run are separate
-from the local packaging test. Published downloads belong to Wurm’s own releases.
+`zi2c` translated [the preceding game revision](https://git.waozi.xyz/waozi/wurm/commit/d801d2134ead1b42be98be96f27a9cfa252a15ce).
+That revision retains the original tools, platform packaging, release
+workflows and full test fixtures. The current source sets do not produce
+signed Arcade bundles, downloadable mobile packages or a new release.
