@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Present the game in a concise product-first README and preserve the full play and development notes in linked documentation.
+
 - Translate the game and editor with zi2c. Build Linux from C11, run the
   nineteen native tests against the same library and retain the Android,
   web, portal and hosted game and editor source sets.
